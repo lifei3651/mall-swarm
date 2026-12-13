@@ -232,8 +232,14 @@ test('小程序第二轮视觉收口保持清晰的登录、订单、地址与�
   const addressView = await fs.readFile(new URL('../pages/address/index.wxml', import.meta.url), 'utf8')
   const checkoutView = await fs.readFile(new URL('../pages/checkout/index.wxml', import.meta.url), 'utf8')
   assert.equal(loginConfig.navigationBarTitleText, '商城账号登录')
-  assert.match(loginView, /checkbox-group bindchange="agreementChange"/)
-  assert.ok(loginView.indexOf('我已阅读并同意') > loginView.indexOf('商城账号登录<\/button>'))
+  assert.doesNotMatch(loginView, /<checkbox\b/)
+  assert.match(loginView, /open-type="agreePrivacyAuthorization"/)
+  assert.match(loginView, /open-type="getPhoneNumber"/)
+  assert.match(loginView, /open-type="getPhoneNumber"[^>]*>同意[^<]*登录/)
+  assert.match(loginView, /bindtap="returningLogin"[^>]*>同意[^<]*登录/)
+  assert.ok(loginView.indexOf('class="agreement"') > loginView.indexOf('open-type="getPhoneNumber"'))
+  assert.match(loginView, /《用户服务协议》/)
+  assert.match(loginView, /《隐私政策》/)
   assert.match(profilePage, /\/shop\/profile\/order-summary/)
   for (const tab of ['pending-payment', 'pending-shipment', 'pending-receipt', 'after-sale']) {
     assert.match(profileView, new RegExp(`data-tab="${tab}"`))
@@ -299,7 +305,9 @@ test('小程序第四轮视觉收口让全部页面跟随后台品牌主题', as
   const cartStyle = await fs.readFile(new URL('../pages/cart/index.wxss', import.meta.url), 'utf8')
   assert.match(cartView, /--brand: \{\{themeColor\}\}/)
   assert.match(cartStyle, /\.cart-check\.is-checked\s*\{[^}]*background: var\(--brand\)/)
-  assert.match(loginView, /color="\{\{themeColor\}\}"/)
+  assert.match(loginView, /--brand: \{\{themeColor\}\}/)
+  const loginStyle = await fs.readFile(new URL('../components/login-sheet/index.wxss', import.meta.url), 'utf8')
+  assert.match(loginStyle, /\.login-panel \.login-button\s*\{[^}]*background:\s*var\(--button\)/)
 })
 
 test('小程序第五轮视觉收口为核心浏览路径提供图片兜底与清晰商品层级', async () => {

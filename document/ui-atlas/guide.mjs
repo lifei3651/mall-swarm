@@ -127,7 +127,7 @@ export function describe(channel, path, title) {
   if (channel==='mini' && key==='MessageDetail') action+=' 订单消息关联订单详情，工单消息进入工单详情或列表。'
   if (channel==='mini' && key==='Checkout') action+=' 小程序按配置使用微信支付等已开放方式。'
   if (channel==='mini' && key==='ProfileAddresses') action+=' 支持主动粘贴识别和微信地址导入。'
-  if (channel==='mini' && key==='Login') action+=' 微信授权与账号登录可从登录面板分流。'
+  if (channel==='mini' && key==='Login') action+=' 微信要求确认隐私指引时，先展示原生确认按钮。已确认时可直接点「同意并用手机号登录」，无需另勾选协议。账号登录仍有独立入口。'
   if (channel==='web' && key==='Checkout') action+=' H5 的支付入口按渠道配置展示，不能沿用小程序的微信调用方式。'
   if (key==='OrderDetail' && channel!=='mini') action+=' H5 在详情页内处理售后申请。'
   if (channel==='team' && key==='Register') action='在路由守卫转到公开商城注册，团队入口自身不办理注册。'
@@ -149,8 +149,8 @@ export const journeys = [
   ]],
   ['登录与个人中心','访客可先浏览，进入需登录的功能时再完成身份验证。','微信和账号登录是不同入口。普通顾客无需独立邀请版的等级定价。拒绝授权应能退出，成功登录后再恢复原来访问的页面。',[
     ['顾客','home','访问商城','加载当前店铺信息。','GET /shop/home'],
-    ['顾客','login','打开登录面板','按当前配置展示可用的登录方式与协议。','GET /shop/wechat-mini-program/runtime'],
-    ['顾客','login','微信授权','确认隐私条款，微信授权结果由后端换取会话。','POST /shop/wechat-mini-program/auth/login','微信入口'],
+    ['顾客','login','打开登录面板','读取登录配置和后台邀请开关。关闭邀请时清除待绑定的邀请码，开启时按原规则核对分享来源。','GET /shop/wechat-mini-program/runtime'],
+    ['顾客','login','微信授权','微信要求时先确认隐私指引。顾客点击同意登录并授权后，后端核对商城协议版本并返回会话。取消授权可重试。','POST /shop/wechat-mini-program/auth/login','微信入口'],
     ['顾客','account-login','账号登录','校验短信或密码登录凭据。','POST /shop/wechat-mini-program/auth/account-login','账号入口'],
     ['顾客','account-login','注册账号','提交完整注册资料，接收账号结果。','POST /shop/wechat-mini-program/auth/account-register','新账号'],
     ['顾客','profile','刷新我的','按当前会话读取身份，展示可用服务。','GET /shop/auth/me'],

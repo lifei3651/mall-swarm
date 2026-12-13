@@ -30,7 +30,8 @@ const methods = {
       }
       feedback.update(this, { invitationEnabled: enabled })
       if (changed || !enabled) this.syncInvitation(true)
-    } catch (_) { /* The server still checks the switch at final registration. */ }
+      return true
+    } catch (_) { return false }
   },
   syncInvitation(force = false) {
     if (this.data.invitationEnabled === false) {

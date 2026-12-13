@@ -44,7 +44,7 @@ module.exports = {
     ...theme.pageData(),
     ...invitation.data,
     loading: true, submitting: false, authorizingPhone: false, enabled: false, phoneEnabled: false,
-    agreed: false, agreementRequired: false, privacyVersion: '', inviteCode: '', error: '',
+    privacyState: 'checking', privacyName: '', privacyVersion: '', inviteCode: '', error: '',
     loginNotice: '', showLoginHelp: false, contextHint: ''
   },
   ...invitation.methods,
@@ -54,16 +54,19 @@ module.exports = {
     theme.apply(this)
     try { this.redirect = decodeURIComponent(options.redirect || '') } catch (_) { this.redirect = '' }
     feedback.update(this, { contextHint: loginContext(this.redirect) })
-    this.syncInvitation(true)
-    this.loadInvitationMode()
+    this._inviteFingerprint = ''
+    this._verifiedInviteCode = ''
     return this.loadRuntime()
   },
   async loadRuntime() {
     if (this._inactive || this.data.submitting || this.data.authorizingPhone) return
     const sequence = this._runtimeSequence = (this._runtimeSequence || 0) + 1
-    feedback.update(this, { loading: true, enabled: false, phoneEnabled: false, privacyVersion: '', error: '', loginNotice: '', showLoginHelp: false })
+    this._privacySequence = (this._privacySequence || 0) + 1
+    feedback.update(this, { loading: true, enabled: false, phoneEnabled: false, privacyState: 'checking',
+      privacyVersion: '', error: '', loginNotice: '', showLoginHelp: false })
     try {
-      const runtime = await auth.runtime()
+      // Resolve the merchant's switch before looking up a saved invitation or exposing phone authorization.
+      const [runtime, modeChecked] = await Promise.all([auth.runtime(), this.loadInvitationMode()])
       if (sequence !== this._runtimeSequence) return
       if (!runtime || runtime.enabled !== true) {
         feedback.update(this, { error: '商城登录服务暂未就绪，请稍后重试或联系商城客服' })
@@ -73,38 +76,63 @@ module.exports = {
         feedback.update(this, {
           enabled: false,
           phoneEnabled: false,
-          agreed: false,
           privacyVersion: '',
           error: '小程序隐私版本与服务器配置不一致，请联系商城客服更新小程序后再登录'
         })
         return
       }
+      if (!modeChecked) {
+        feedback.update(this, { error: '商城配置未能确认，请重新检查服务' })
+        return
+      }
+      this.syncInvitation()
       feedback.update(this, {
         enabled: true,
         phoneEnabled: runtime.phoneAuthorizationEnabled === true,
         privacyVersion: runtime.privacyConsentVersion
       })
+      await this.refreshPrivacy()
     } catch (error) {
       if (sequence === this._runtimeSequence) feedback.update(this, { error: error && error.message || '商城配置加载失败，请重试' })
     } finally {
       if (sequence === this._runtimeSequence) { this._runtimeChecked = true; feedback.update(this, { loading: false }) }
     }
   },
-  agreementChange(event) {
-    const agreed = (event.detail.value || []).includes('agreed')
-    feedback.update(this, { agreed, agreementRequired: false })
+  async refreshPrivacy() {
+    if (this._inactive || !this.data.enabled || this.data.submitting || this.data.authorizingPhone) return
+    const sequence = this._privacySequence = (this._privacySequence || 0) + 1
+    this.setData({ privacyState: 'checking', privacyName: '' })
+    try {
+      const result = await new Promise((success, fail) => wx.getPrivacySetting({ success, fail }))
+      if (sequence !== this._privacySequence || this._inactive) return
+      if (typeof result?.needAuthorization !== 'boolean') throw new Error('缺少隐私授权状态')
+      this.setData({
+        privacyState: result.needAuthorization ? 'required' : 'ready',
+        privacyName: result.privacyContractName || '《小程序用户隐私保护指引》'
+      })
+    } catch (_) {
+      if (sequence === this._privacySequence && !this._inactive) this.setData({ privacyState: 'failed' })
+    }
   },
-  requireAgreement() { if (this.checkReady()) this.invitationReady() },
+  privacyAgreed() {
+    // The native consent event is not a login and cannot stand in for a fresh WeChat response.
+    if (this.data.privacyState === 'required') return this.refreshPrivacy()
+  },
+  openPrivacyContract() {
+    const fail = () => feedback.notice('微信隐私指引暂时无法打开，请稍后重试')
+    if (typeof wx.openPrivacyContract !== 'function') return fail()
+    wx.openPrivacyContract({ fail })
+  },
+  promptInvitation() { if (this.checkReady()) this.invitationReady() },
   onShow() {
     if (this.data.authorizingPhone || this.data.submitting) return
     theme.apply(this)
     feedback.update(this, { logoFailed: false })
-    this.loadInvitationMode()
-    if (!this.data.submitting) this.syncInvitation()
-    if (this._runtimeChecked && !this.data.submitting && (!this.data.enabled || !this.data.phoneEnabled)) this.loadRuntime()
+    if (this._runtimeChecked && !this.data.loading) return this.loadRuntime()
   },
   onUnload() {
     this._inactive = true
+    this._privacySequence = (this._privacySequence || 0) + 1
     this._runtimeSequence = (this._runtimeSequence || 0) + 1
     this._loginSequence = (this._loginSequence || 0) + 1
     this._inviteSequence = (this._inviteSequence || 0) + 1
@@ -115,20 +143,18 @@ module.exports = {
   checkReady() {
     if (this._inactive || this.data.loading || this.data.submitting) return false
     if (!this.data.enabled) { feedback.toast({ title: '商城登录服务暂未就绪，请重试', icon: 'none' }); return false }
-    if (!this.data.agreed) {
-      feedback.update(this, { agreementRequired: true })
-      feedback.toast({ title: '请先阅读并同意相关协议', icon: 'none' })
-      return false
-    }
-    return true
+    return this.data.privacyState === 'ready' && this.data.privacyVersion === runtimeConfig.PRIVACY_CONSENT_VERSION
   },
   async returningLogin() {
-    if (this.checkReady()) await this.executeLogin('')
+    if (!this.data.authorizingPhone && this.checkReady() && this.invitationReady()) await this.executeLogin('')
   },
   beginPhoneAuthorization() {
-    if (this.checkReady() && this.data.phoneEnabled && this.invitationReady()) this.setData({ authorizingPhone: true })
+    if (this.data.authorizingPhone || !this.checkReady() || !this.data.phoneEnabled || !this.invitationReady()) return
+    this.setData({ authorizingPhone: true })
   },
   async phoneLogin(event) {
+    // Only the current button tap may consume the native callback, once.
+    if (!this.data.authorizingPhone) return
     this.setData({ authorizingPhone: false })
     if (!this.checkReady()) return
     if (!this.data.phoneEnabled) {
@@ -139,17 +165,18 @@ module.exports = {
     if (detail.errMsg !== 'getPhoneNumber:ok' || typeof detail.code !== 'string' || !detail.code.trim()) {
       const authorizationResult = phoneAuthorizationFeedback(detail)
       feedback.update(this, { error: authorizationResult.error || '', loginNotice: authorizationResult.notice || '', showLoginHelp: true })
-      return
+      return this.refreshPrivacy()
     }
     if (this.invitationReady()) await this.executeLogin(detail.code)
   },
   async executeLogin(phoneCode) {
-    if (this._inactive || this.data.submitting) return
+    if (!this.checkReady()) return
     const sequence = this._loginSequence = (this._loginSequence || 0) + 1
     const inviteCode = phoneCode && this.data.invitationEnabled ? this._verifiedInviteCode || '' : ''
     feedback.update(this, { submitting: true, error: '', loginNotice: '', showLoginHelp: false })
     try {
-      const result = await auth.login({ phoneCode, inviteCode, privacyConsentVersion: this.data.privacyVersion })
+      const result = await auth.login({ phoneCode, inviteCode, invitationEnabled: this.data.invitationEnabled,
+        privacyAgreed: true, privacyConsentVersion: this.data.privacyVersion })
       if (sequence !== this._loginSequence || this._inactive) return
       if (result && result.phoneAuthorizationRequired) {
         feedback.update(this, { loginNotice: '此微信尚未关联商城账号，请通过手机号验证后继续登录或注册。', showLoginHelp: true })

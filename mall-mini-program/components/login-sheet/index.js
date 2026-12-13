@@ -27,7 +27,7 @@ Component({
       if (this.data.submitting || this.data.profileSaving) return
       if (this.data.profileStep) { this.skipProfile(); return }
       this.onUnload()
-      this.setData({ visible: false, agreed: false, enabled: false, phoneEnabled: false })
+      this.setData({ visible: false, privacyState: 'checking', enabled: false, phoneEnabled: false })
       this.triggerEvent('close')
     },
     finish() {
@@ -36,7 +36,7 @@ Component({
       this._pendingFinish = false
       this._inactive = true
       const token = session.getToken(), sequence = this._loginSequence
-      this.setData({ visible: false, agreed: false, submitting: false, authorizingPhone: false }, () => {
+      this.setData({ visible: false, privacyState: 'checking', submitting: false, authorizingPhone: false }, () => {
         if (token !== session.getToken() || sequence !== this._loginSequence) return
         this.triggerEvent('success', { redirect: this.redirect || '' })
       })

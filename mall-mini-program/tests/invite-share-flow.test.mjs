@@ -14,6 +14,7 @@ function harness({ handle, token = '', login } = {}) {
   let time = 1000000
   if (token) storage.set('mall_mini_access_token', token)
   const wx = {
+    getPrivacySetting: ({success}) => success({needAuthorization: false}),
     getStorageSync: (key) => storage.get(key), setStorageSync: (key, value) => storage.set(key, value), removeStorageSync: (key) => storage.delete(key),
     showToast: (value) => toasts.push(value.title), hideShareMenu: () => menus.push('hide'), showShareMenu: () => menus.push('show'),
     navigateTo: (value) => routes.push(value.url), redirectTo: (value) => routes.push(value.url), switchTab: (value) => routes.push(value.url),
@@ -22,6 +23,7 @@ function harness({ handle, token = '', login } = {}) {
   async function request(options) {
     calls.push(options)
     if (handle) { const result = handle(options); if (result !== undefined) return result }
+    if (options.url === '/shop/business-config') return { invitationEnabled: 1 }
     if (options.url === '/shop/invite/bind') return 'ALREADY_BOUND'
     if (options.url.endsWith('/member-capabilities')) return rights()
     if (options.url.endsWith('/runtime')) return { enabled: true, phoneAuthorizationEnabled: true, privacyConsentVersion: load('config/runtime.js').PRIVACY_CONSENT_VERSION }
@@ -43,6 +45,10 @@ function harness({ handle, token = '', login } = {}) {
     return { ...flow, data: { ...flow.data }, setData(patch) { Object.assign(this.data, patch) } }
   }
   return { load, page, calls, menus, toasts, routes, storage, advance: (ms) => { time += ms } }
+}
+function tapPhone(page) {
+  page.beginPhoneAuthorization()
+  return page.phoneLogin(phoneEvent)
 }
 const sharePage = () => ({ data: {}, setData(patch) { Object.assign(this.data, patch) } })
 const phoneEvent = { detail: { errMsg: 'getPhoneNumber:ok', code: 'mock-approved-phone-code' } }
@@ -86,8 +92,7 @@ test('邀请关闭时旧分享码不阻断普通微信登录，也不会进入�
   assert.equal(page.data.invitationEnabled, false)
   assert.equal(page.data.inviteExpanded, false)
   assert.equal(invite.getPendingInvite(), '')
-  page.data.agreed = true
-  await page.phoneLogin(phoneEvent)
+  await tapPhone(page)
   const login = h.calls.find(({ url }) => url.endsWith('/auth/login'))
   assert.equal(login.data.inviteCode, undefined)
 })
@@ -120,8 +125,7 @@ test('返回登录页发现邀请已关闭时清除旧邀请码，普通注册�
   assert.equal(page.data.invitationEnabled, false)
   assert.equal(page._verifiedInviteCode, '')
   assert.equal(page.data.inviteExpanded, false)
-  page.data.agreed = true
-  await page.phoneLogin(phoneEvent)
+  await tapPhone(page)
   assert.equal(h.calls.find(({ url }) => url.endsWith('/auth/login')).data.inviteCode, undefined)
 })
 
@@ -199,14 +203,13 @@ test('会员属性严格校验类型和邀请码；推广资格不是分享前�
   }
 })
 
-test('收到分享后先显示公开邀请人；协议默认未选且邀请人未核对时不能授权登录', async () => {
+test('收到分享后核对公开邀请人，隐私状态就绪但邀请人未核对时不能授权登录', async () => {
   const late = deferred(), h = harness({ handle: ({ url }) => url.includes('/inviter-preview/') ? late.promise : undefined })
   h.load('utils/invite.js').captureLaunchInvite({ query: { inviteCode: 'ABCD1234' } })
   const page = h.page(); await page.onLoad()
-  assert.equal(page.data.agreed, false)
+  assert.equal(page.data.privacyState, 'ready')
   assert.equal(page.data.inviteBusy, true)
-  page.data.agreed = true
-  await page.phoneLogin(phoneEvent)
+  await tapPhone(page)
   assert.equal(h.calls.some(({ url }) => url.endsWith('/auth/login')), false)
   late.resolve({ valid: true, nickname: '公开昵称' }); await settle()
   assert.equal(page.data.inviterName, '公开昵称')
@@ -221,8 +224,7 @@ test('手填邀请码可核对与取消，直接调用登录使用核对后的�
   page.invitationInput({ detail: { value: 'abcd1234' } }); await page.checkInvitation()
   assert.equal(h.load('utils/invite.js').getPendingInvite(), 'ABCD1234')
   assert.equal(page.data.inviterName, '原邀请人')
-  page.data.agreed = true
-  const pending = page.phoneLogin(phoneEvent)
+  const pending = tapPhone(page)
   h.load('utils/invite.js').captureLaunchInvite({ query: { inviteCode: 'EFGH5678' } })
   wxLogin.success({ code: 'mock-login-code' }); await pending
   const login = h.calls.find(({ url }) => url.endsWith('/auth/login'))
@@ -270,15 +272,15 @@ test('异步核对期间清除邀请或关闭弹窗，晚到响应不能恢复�
 test('弹窗打开期间归属到期或变化，必须重新核对，不发送旧邀请码', async () => {
   const h = harness(), invite = h.load('utils/invite.js')
   invite.captureLaunchInvite({ query: { inviteCode: 'ABCD1234' } })
-  const page = h.page(); await page.onLoad(); await settle(); page.data.agreed = true
+  const page = h.page(); await page.onLoad(); await settle()
   h.advance(25 * 3600000)
-  await page.phoneLogin(phoneEvent)
+  await tapPhone(page)
   assert.equal(h.calls.some(({ url }) => url.endsWith('/auth/login')), false)
   assert.equal(page.data.inviteCode, '')
   assert.equal(page._verifiedInviteCode, '')
   assert.equal(page.data.inviteReady, false)
   assert.match(page.data.inviteError, /过期/)
-  await page.phoneLogin(phoneEvent)
+  await tapPhone(page)
   assert.equal(h.calls.some(({ url }) => url.endsWith('/auth/login')), false)
   page.clearInvitation()
   assert.equal(page.data.inviteReady, true)
@@ -289,8 +291,7 @@ test('新注册默认商城首页，已有账号保留原任务；返回账号�
     const h = harness({ handle: ({ url }) => url.endsWith('/auth/login') ? { accessToken: 'mock-session', newMember } : undefined })
     h.load('utils/invite.js').captureLaunchInvite({ query: { inviteCode: 'ABCD1234' } })
     const page = h.page(); await page.onLoad({ redirect: encodeURIComponent('/pages/address/index') }); await settle()
-    page.data.agreed = true
-    if (newMember) await page.phoneLogin(phoneEvent)
+    if (newMember) await tapPhone(page)
     else await page.returningLogin()
     const submitted = h.calls.find(({ url }) => url.endsWith('/auth/login')).data
     assert.equal(submitted.inviteCode, newMember ? 'ABCD1234' : undefined)
@@ -302,7 +303,8 @@ test('新注册默认商城首页，已有账号保留原任务；返回账号�
 test('退出账号清理归属缓存；拒绝手机号不注册、不消费邀请码', async () => {
   const h = harness(), invite = h.load('utils/invite.js'), page = h.page()
   invite.captureLaunchInvite({ query: { inviteCode: 'ABCD1234' } })
-  await page.onLoad(); await settle(); page.data.agreed = true
+  await page.onLoad(); await settle()
+  page.beginPhoneAuthorization()
   await page.phoneLogin({ detail: { errMsg: 'getPhoneNumber:fail user deny' } })
   assert.equal(invite.getPendingInvite(), 'ABCD1234')
   assert.equal(h.calls.some(({ url }) => url.endsWith('/auth/login')), false)
@@ -313,13 +315,13 @@ test('退出账号清理归属缓存；拒绝手机号不注册、不消费邀�
 test('微信凭证或登录响应等待期间换账号，不发旧注册请求也不覆盖新会话', async () => {
   let callback
   const h = harness({ login: (options) => { callback = options } })
-  const first = h.load('utils/auth.js').login({ phoneCode: 'mock-phone', inviteCode: 'ABCD1234' })
+  const first = h.load('utils/auth.js').login({ phoneCode: 'mock-phone', inviteCode: 'ABCD1234', invitationEnabled: true, privacyAgreed: true, privacyConsentVersion: 'MINI_PROGRAM_PRIVACY_V1' })
   h.storage.set('mall_mini_access_token', 'another-session')
   callback.success({ code: 'mock-code' })
   await assert.rejects(first, /登录状态已变化/)
   assert.equal(h.calls.length, 0)
   const late = deferred(), waiting = harness({ handle: () => late.promise })
-  const second = waiting.load('utils/auth.js').login({ phoneCode: 'mock-phone', inviteCode: 'ABCD1234' })
+  const second = waiting.load('utils/auth.js').login({ phoneCode: 'mock-phone', inviteCode: 'ABCD1234', invitationEnabled: true, privacyAgreed: true, privacyConsentVersion: 'MINI_PROGRAM_PRIVACY_V1' })
   await settle()
   waiting.storage.set('mall_mini_access_token', 'another-session')
   late.resolve({ accessToken: 'stale-session' })
@@ -338,9 +340,9 @@ test('邀请补充说明明确暂存时限、选择和分享范围，不覆盖�
 test('畸形分享不能静默转为无邀请注册，也不能覆盖已核对的有效邀请', async () => {
   const h = harness(), invite = h.load('utils/invite.js')
   invite.captureLaunchInvite({ query: { inviteCode: 'BAD-CODE' } })
-  const page = h.page(); await page.onLoad(); page.data.agreed = true
+  const page = h.page(); await page.onLoad()
   assert.match(page.data.inviteError, /格式不正确/)
-  await page.phoneLogin(phoneEvent)
+  await tapPhone(page)
   assert.equal(h.calls.some(({ url }) => url.endsWith('/auth/login')), false)
   page.clearInvitation(); assert.equal(page.invitationReady(), true)
   invite.captureLaunchInvite({ query: { inviteCode: 'ABCD1234' } })
@@ -361,13 +363,13 @@ test('有效分享隐藏来源，等待核对不提交；授权成功提交本�
     const h = harness({ handle: ({ url }) => url.includes('/inviter-preview/') ? preview.promise
       : url.endsWith('/auth/login') ? { accessToken: 'authenticated', newMember } : undefined })
     h.load('utils/invite.js').captureLaunchInvite({ query: { inviteCode: 'ABCD1234' } })
-    const page = h.page(); await page.onLoad(); page.data.agreed = true
+    const page = h.page(); await page.onLoad()
     assert.equal(page.data.inviteExpanded, false); assert.equal(page.data.inviteBusy, true)
-    await page.phoneLogin(phoneEvent)
+    await tapPhone(page)
     assert.equal(h.calls.some(call => call.url.endsWith('/auth/login')), false)
     preview.resolve({ valid: true, nickname: '原邀请人' }); await settle()
     assert.equal(page.data.inviteExpanded, false); assert.equal(page.data.inviteReady, true)
-    await page.phoneLogin(phoneEvent)
+    await tapPhone(page)
     const sent = h.calls.find(call => call.url.endsWith('/auth/login')).data
     assert.equal(sent.inviteCode, 'ABCD1234'); assert.equal(sent.phoneCode, phoneEvent.detail.code)
     assert.equal(h.load('utils/invite.js').getPendingInvite(), '')
@@ -381,11 +383,11 @@ test('格式错误、过期和核对失败自动展开，明确取消后可无�
     const invite = h.load('utils/invite.js')
     invite.captureLaunchInvite({ query: { inviteCode: kind === 'malformed' ? 'BAD' : 'ABCD1234' } })
     if (kind === 'expired') h.advance(25 * 3600000)
-    const page = h.page(); await page.onLoad(); await settle(); page.data.agreed = true
+    const page = h.page(); await page.onLoad(); await settle()
     assert.equal(page.data.inviteExpanded, true, kind)
-    await page.phoneLogin(phoneEvent); assert.equal(h.calls.some(call => call.url.endsWith('/auth/login')), false)
+    await tapPhone(page); assert.equal(h.calls.some(call => call.url.endsWith('/auth/login')), false)
     page.clearInvitation(); assert.equal(page.data.inviteExpanded, false); assert.equal(page.invitationReady(), true)
-    await page.phoneLogin(phoneEvent)
+    await tapPhone(page)
     assert.equal(h.calls.find(call => call.url.endsWith('/auth/login')).data.inviteCode, undefined)
   }
 })
@@ -394,12 +396,12 @@ test('冲突保持可见且不登录，选保留或新邀请后收起并准确�
   for (const choice of ['keep', 'new']) {
     const h = harness(), invite = h.load('utils/invite.js')
     invite.captureLaunchInvite({ query: { inviteCode: 'ABCD1234' } }); invite.captureLaunchInvite({ query: { inviteCode: 'EFGH5678' } })
-    const page = h.page(); await page.onLoad(); await settle(); page.data.agreed = true
+    const page = h.page(); await page.onLoad(); await settle()
     assert.equal(page.data.inviteExpanded, true)
-    await page.phoneLogin(phoneEvent); assert.equal(h.calls.some(call => call.url.endsWith('/auth/login')), false)
+    await tapPhone(page); assert.equal(h.calls.some(call => call.url.endsWith('/auth/login')), false)
     await page.chooseInvitation({ currentTarget: { dataset: { choice } } })
     assert.equal(page.data.inviteConflict, false); assert.equal(page.data.inviteExpanded, false)
-    await page.phoneLogin(phoneEvent)
+    await tapPhone(page)
     assert.equal(h.calls.find(call => call.url.endsWith('/auth/login')).data.inviteCode, choice === 'keep' ? 'ABCD1234' : 'EFGH5678')
   }
 })
@@ -412,7 +414,7 @@ test('错误来源允许更正，空草稿可取消，有效新来源核对后�
   assert.equal(page.data.inviteCode, ''); page.clearInvitation(); assert.equal(page.data.inviteExpanded, false)
   page.editInvitation(); page.invitationInput({ detail: { value: 'EFGH5678' } }); await page.checkInvitation()
   assert.equal(page.data.inviteExpanded, false); assert.equal(page._verifiedInviteCode, 'EFGH5678')
-  page.data.agreed = true; page.beginPhoneAuthorization()
+  page.beginPhoneAuthorization()
   page.editInvitation(); page.clearInvitation()
   assert.equal(page._verifiedInviteCode, 'EFGH5678')
   await page.phoneLogin(phoneEvent)
@@ -423,12 +425,12 @@ test('预核对成功但登录被服务器拒绝时展开来源，取消后可�
   let attempts = 0
   const h = harness({ handle: ({ url }) => url.endsWith('/auth/login') && ++attempts === 1 ? Promise.reject(Error('邀请码已不可用')) : undefined })
   h.load('utils/invite.js').captureLaunchInvite({ query: { inviteCode: 'ABCD1234' } })
-  const page = h.page(); await page.onLoad(); await settle(); page.data.agreed = true
+  const page = h.page(); await page.onLoad(); await settle()
   assert.equal(page.data.inviteExpanded, false)
-  await page.phoneLogin(phoneEvent)
+  await tapPhone(page)
   assert.equal(page.data.inviteExpanded, true); assert.equal(page.data.showLoginHelp, true)
   assert.equal(h.routes.length, 0)
-  page.clearInvitation(); await page.phoneLogin(phoneEvent)
+  page.clearInvitation(); await tapPhone(page)
   assert.equal(attempts, 2)
   assert.equal(h.calls.filter(call => call.url.endsWith('/auth/login'))[1].data.inviteCode, undefined)
 })
@@ -442,6 +444,61 @@ test('关闭邀请时晚到的失败核对不能恢复错误区，普通模式�
   preview.resolve({ valid: false }); await settle()
   assert.equal(page.data.invitationEnabled, false); assert.equal(page.data.inviteExpanded, false)
   assert.equal(page.data.inviteError, ''); assert.equal(page.data.inviteReady, true)
-  page.data.agreed = true; await page.phoneLogin(phoneEvent)
+  await tapPhone(page)
   assert.equal(h.calls.find(call => call.url.endsWith('/auth/login')).data.inviteCode, undefined)
+})
+
+test('邀请开关响应前不查旧码、不拉起手机号，关闭后即使登录期间又收到分享也不提交或绑定', async () => {
+  const mode = deferred()
+  let wxLogin
+  const h = harness({ handle: ({url}) => url === '/shop/business-config' ? mode.promise : undefined,
+    login: options => { wxLogin = options } })
+  const invite = h.load('utils/invite.js')
+  invite.captureLaunchInvite({ query: { inviteCode: 'ABCD1234' } })
+  const page = h.page(), opening = page.onLoad()
+  await settle()
+  await tapPhone(page)
+  assert.equal(page.data.authorizingPhone, false)
+  assert.equal(wxLogin, undefined)
+  mode.resolve({ invitationEnabled: 0 })
+  await opening
+  assert.equal(page.data.invitationEnabled, false)
+  assert.equal(invite.getPendingInvite(), '')
+  const login = tapPhone(page)
+  invite.captureLaunchInvite({ query: { inviteCode: 'EFGH5678' } })
+  wxLogin.success({ code: 'mock' })
+  await login
+  const submitted = h.calls.find(c => c.url.endsWith('/auth/login')).data
+  assert.equal(submitted.inviteCode, undefined)
+  assert.equal(submitted.privacyAgreed, true)
+  assert.equal(h.calls.some(c => /inviter-preview|invite\/bind/.test(c.url)), false)
+})
+
+test('开关状态不明确时不消费分享，重新检查成功后只提交已核对的邀请码', async () => {
+  let result = {}
+  const h = harness({handle: ({ url }) => url === '/shop/business-config' ? result : undefined})
+  const invite = h.load('utils/invite.js')
+  invite.captureLaunchInvite({ query: { inviteCode: 'ABCD1234' } })
+  const page = h.page()
+  await page.onLoad()
+  await tapPhone(page)
+  assert.equal(page.data.enabled, false)
+  assert.equal(h.calls.some(c => /inviter-preview|auth\/login/.test(c.url)), false)
+  assert.equal(invite.getPendingInvite(), 'ABCD1234')
+  result = { invitationEnabled: 1 }
+  await page.loadRuntime(); await settle()
+  await tapPhone(page)
+  assert.equal(h.calls.find(c => c.url.endsWith('/auth/login')).data.inviteCode, 'ABCD1234')
+})
+
+test('微信登录缺少商城协议确认或版本时不调用微信，也不发起登录和邀请绑定', async () => {
+  let wxLogins = 0
+  const h = harness({ login: options => { wxLogins++; options.success({ code: 'mock' }) } })
+  const auth = h.load('utils/auth.js')
+  const privacyConsentVersion = h.load('config/runtime.js').PRIVACY_CONSENT_VERSION
+  for (const consent of [{ privacyConsentVersion }, { privacyAgreed: false, privacyConsentVersion }, { privacyAgreed: true }]) {
+    await assert.rejects(auth.login({ phoneCode: 'mock', inviteCode: 'ABCD1234', invitationEnabled: true, ...consent }), /请先确认商城协议/)
+  }
+  assert.equal(wxLogins, 0)
+  assert.equal(h.calls.length, 0)
 })

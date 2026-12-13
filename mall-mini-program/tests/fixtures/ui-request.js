@@ -33,6 +33,7 @@ module.exports = async ({url,method='GET',params={},data={}}) => {
   if (/^\/shop\/products\/\d+\/reviews$/.test(url)) return {page:{list:[{id:'51',reviewerName:'本地样例',rating:5,content:'评价长文字排版，仅本地验收。',createTime:'2026-09-07'}],total:1,totalPage:1},reviewCount:1,averageRating:5,star5Count:1,canReview:true,reviewableOrderItems:[{orderItemId:'13202',orderId:'13201'}]}
   if (/^\/shop\/products\/\d+$/.test(url)) {const product = products.find(p=>p.id===url.split('/').pop())||products[0];return {product:{...product,gallery:[cover],description:'本地商品图文介绍',serviceTags:[{title:'七天无理由',description:'符合商城规则且商品完好时，可在规定期限内申请。'}]},skus:[{id:'11',skuName:'标准装',salePrice:product.salePrice,stock:product.stock,status:1,skuCode:'LOCAL-11'}]} }
   if (url === '/shop/auth/me') return member
+  if (url === '/shop/business-config') return {invitationEnabled:0}
   if (url.endsWith('/runtime')) return {enabled:true,phoneAuthorizationEnabled:true,privacyConsentVersion:require('../config/runtime').PRIVACY_CONSENT_VERSION}
   if (url.endsWith('/member-capabilities')) return {ready:true,membershipActive:true,membershipLevel:2,membershipLabel:'VIP会员',canInvite:true,inviteCode:'TEST0133',canViewWallet:true,canViewPayoutRecords:true}
   if (url.includes('/inviter-preview/')) return {valid:true,nickname:'本地邀请人'}

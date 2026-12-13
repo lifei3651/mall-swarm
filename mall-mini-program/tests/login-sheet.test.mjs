@@ -8,7 +8,7 @@ const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'u
 const ready = { enabled: true, phoneAuthorizationEnabled: true, privacyConsentVersion: 'MINI_PROGRAM_PRIVACY_V1' }
 
 test('微信授权回调早于页面恢复：先等原生界面返回，再关闭登录层并且只继续一次', async () => {
-  const h=harness();await h.panel.open('/pages/address/index');h.panel.data.agreed=true
+  const h=harness();await h.panel.open('/pages/address/index')
   h.panel.beginPhoneAuthorization();assert.equal(h.panel.data.authorizingPhone,true)
   h.component.pageLifetimes.hide.call(h.panel)
   await h.panel.phoneLogin({detail:{errMsg:'getPhoneNumber:ok',code:'mock-valid-phone-code'}})
@@ -17,7 +17,7 @@ test('微信授权回调早于页面恢复：先等原生界面返回，再关�
   h.component.pageLifetimes.show.call(h.panel);assert.equal(h.events.length,1)
 })
 test('原生短信窗口尚未返回凭证时绝不伪造登录；返回不能重载配置或替换授权按钮', async () => {
-  let checks=0;const h=harness({runtime:async()=>{checks++;return ready}});await h.panel.open('');h.panel.data.agreed=true;h.panel.beginPhoneAuthorization()
+  let checks=0;const h=harness({runtime:async()=>{checks++;return ready}});await h.panel.open('');h.panel.beginPhoneAuthorization()
   h.component.pageLifetimes.hide.call(h.panel);h.component.pageLifetimes.show.call(h.panel)
   assert.equal(checks,1);assert.equal(h.calls.length,0);assert.equal(h.events.length,0);assert.equal(h.panel.data.visible,true);assert.equal(h.panel.data.phoneEnabled,true)
   await h.panel.phoneLogin({detail:{errMsg:'getPhoneNumber:fail cancel'}});assert.equal(h.panel.data.authorizingPhone,false);assert.equal(h.calls.length,0)
@@ -29,12 +29,12 @@ function harness({ runtime = async () => ready, login, token = '', saveNickname,
   const deps = {
     './auth': { runtime, login: async (data) => { calls.push(data); const result = login ? await login(data) : { accessToken: 'test-session' }; if (result.accessToken) token = result.accessToken; return result } },
     './session': session, './login-invitation': { data: { inviteReady: true }, methods: {
-      syncInvitation() { this.setData({ inviteCode: 'ABCD1234' }) }, loadInvitationMode() {}, invitationReady: () => true } },
+      syncInvitation() { this.setData({ inviteCode: 'ABCD1234' }) }, loadInvitationMode() { return true }, invitationReady: () => true } },
     '../config/runtime': { PRIVACY_CONSENT_VERSION: ready.privacyConsentVersion },
     './theme': { pageData: () => ({}), apply() {} }
   }
   const context = { module: { exports: {} }, require: (id) => { assert.ok(deps[id], id); return deps[id] },
-    wx: { showToast() {}, navigateTo: (value) => routes.push(value) } }
+    wx: { getPrivacySetting: ({ success }) => success({ needAuthorization: false }), showToast() {}, navigateTo: (value) => routes.push(value) } }
   runMiniScript(source('utils/login-flow.js'), context)
   const profileContext = { module: {exports:{}}, require: id => ({
     './session':session, './privacy':{requireConsent:async()=>{}},
@@ -53,7 +53,7 @@ function harness({ runtime = async () => ready, login, token = '', saveNickname,
 }
 
 async function newRegistration(h) {
-  await h.panel.open('/pages/product/index?id=1'); h.panel.data.agreed=true
+  await h.panel.open('/pages/product/index?id=1'); h.panel.beginPhoneAuthorization()
   await h.panel.phoneLogin({detail:{errMsg:'getPhoneNumber:ok',code:'test-code'}})
 }
 const newLogin=async()=>({accessToken:'new-session',newMember:true})
@@ -104,13 +104,13 @@ test('昵称原生表单清空后不保存旧输入，资料选择保持可选',
   assert.match(view,/使用微信头像和昵称/);assert.match(view,/暂不设置/)
 })
 
-test('登录弹窗只在主动打开时读取配置，默认未同意且带上原始目标和扫码邀请', async () => {
+test('登录弹窗只在主动打开时读取配置，默认不发起手机号授权且带上原始目标和扫码邀请', async () => {
   let checks = 0
   const h = harness({ runtime: async () => { checks++; return ready } })
   assert.equal(checks, 0)
   await h.panel.open('/pages/orders/index?tab=pending-payment')
   assert.equal(h.panel.data.visible, true)
-  assert.equal(h.panel.data.agreed, false)
+  assert.equal(h.panel.data.authorizingPhone, false)
   assert.equal(h.panel.data.contextHint, '查看待支付订单')
   assert.equal(h.panel.data.inviteCode, 'ABCD1234')
   assert.equal(checks, 1)
@@ -126,31 +126,33 @@ test('关闭弹窗不导航不授权，迟到的配置和手机号事件不能�
   await h.panel.phoneLogin({ detail: { errMsg: 'getPhoneNumber:ok', code: 'late-code' } })
   assert.equal(h.panel.data.visible, false)
   assert.equal(h.panel.data.enabled, false)
-  assert.equal(h.panel.data.agreed, false)
+  assert.equal(h.panel.data.authorizingPhone, false)
   assert.equal(h.calls.length, 0)
   assert.equal(h.routes.length, 0)
   assert.deepEqual(h.events.map((item) => item.name), ['close'])
 })
 
-test('未同意不发请求，授权成功只通知原任务且不暴露会话；重新打开需要重新同意', async () => {
+test('未主动点击不发请求，授权成功只通知原任务且不暴露会话；重新打开需要再次点击', async () => {
   const h = harness()
   await h.panel.open('/pages/address/index')
   await h.panel.phoneLogin({ detail: { errMsg: 'getPhoneNumber:ok', code: 'before-consent' } })
   assert.equal(h.calls.length, 0)
-  h.panel.agreementChange({ detail: { value: ['agreed'] } })
+  h.panel.beginPhoneAuthorization()
   await h.panel.phoneLogin({ detail: { errMsg: 'getPhoneNumber:ok', code: 'approved-code' } })
   assert.equal(h.calls.length, 1)
   assert.equal(h.calls[0].privacyConsentVersion, ready.privacyConsentVersion)
   assert.equal(h.panel.data.visible, false)
   assert.deepEqual(JSON.parse(JSON.stringify(h.events)), [{ name: 'success', detail: { redirect: '/pages/address/index' } }])
   await h.panel.open('')
-  assert.equal(h.panel.data.agreed, false)
+  assert.equal(h.panel.data.authorizingPhone, false)
+  await h.panel.phoneLogin({ detail: { errMsg: 'getPhoneNumber:ok', code: 'late-previous-phone' } })
+  assert.equal(h.calls.length, 1)
 })
 
 test('提交中不能重复提交或关闭；没有真实会话的响应不报告成功', async () => {
   let resolve
   const h = harness({ login: () => new Promise((done) => { resolve = done }) })
-  await h.panel.open(''); h.panel.data.agreed = true
+  await h.panel.open(''); h.panel.beginPhoneAuthorization()
   const pending = h.panel.phoneLogin({ detail: { errMsg: 'getPhoneNumber:ok', code: 'test-code' } })
   h.panel.close()
   await h.panel.phoneLogin({ detail: { errMsg: 'getPhoneNumber:ok', code: 'double-code' } })
@@ -160,26 +162,26 @@ test('提交中不能重复提交或关闭；没有真实会话的响应不报�
   assert.equal(h.events.length, 0)
   assert.match(h.panel.data.error, /登录.*重试/)
   const previous = harness({ token: 'previous-session', login: async () => ({}) })
-  await previous.panel.open(''); previous.panel.data.agreed = true
+  await previous.panel.open('')
   await previous.panel.returningLogin()
   assert.equal(previous.events.length, 0, '旧会话仍存在也不能把本次不完整登录响应当成成功')
 })
 
-test('手机号拒绝留在弹窗内，可重试；协议跳转不代用户勾选', async () => {
+test('手机号拒绝留在弹窗内，可重试；查看协议不触发手机号登录', async () => {
   const h = harness()
-  await h.panel.open(''); h.panel.data.agreed = true
+  await h.panel.open(''); h.panel.beginPhoneAuthorization()
   await h.panel.phoneLogin({ detail: { errMsg: 'getPhoneNumber:fail user deny' } })
   assert.equal(h.panel.data.visible, true)
   assert.match(h.panel.data.loginNotice, /取消/)
-  h.panel.data.agreed = false
   h.panel.openPrivacy(); h.panel.openAgreement()
-  assert.equal(h.panel.data.agreed, false)
+  assert.equal(h.calls.length, 0)
+  assert.equal(h.panel.data.authorizingPhone, false)
   assert.deepEqual(h.routes.map((item) => item.url), ['/pages/legal/index?type=privacy', '/pages/legal/index?type=agreement'])
 })
 
 test('已关联老账号在拒绝手机号后仍能主动走原微信登录，不额外提交手机号凭证', async () => {
   const h = harness()
-  await h.panel.open(''); h.panel.data.agreed = true
+  await h.panel.open(''); h.panel.beginPhoneAuthorization()
   await h.panel.phoneLogin({ detail: { errMsg: 'getPhoneNumber:fail user deny' } })
   assert.equal(h.panel.data.showLoginHelp, true)
   assert.equal(h.calls.length, 0)
@@ -209,20 +211,21 @@ test('原登录路由复用同一表单，保留结算深链且关闭可返回�
   assert.equal(opened[1], '')
 })
 
-test('弹窗卸载后迟到登录不发成功事件，协议页返回也不擅自勾选', async () => {
+test('弹窗卸载后迟到登录不发成功事件，协议页返回不代用户发起登录', async () => {
   let resolve
   const h = harness({ login: () => new Promise((done) => { resolve = done }) })
   await h.panel.open('')
   h.component.pageLifetimes.show.call(h.panel)
-  assert.equal(h.panel.data.agreed, false)
-  h.panel.data.agreed = true
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(h.panel.data.authorizingPhone, false)
+  h.panel.beginPhoneAuthorization()
   const pending = h.panel.phoneLogin({ detail: { errMsg: 'getPhoneNumber:ok', code: 'test-code' } })
   h.component.lifetimes.detached.call(h.panel)
   resolve({ accessToken: 'late-session' }); await pending
   assert.equal(h.events.length, 0)
 })
 
-test('个人中心采用整行账号入口和独立隐私组件，弹窗的单一主动作在协议上方', () => {
+test('个人中心采用整行账号入口和独立隐私组件，弹窗按微信隐私状态展示登录动作并保留协议入口', () => {
   const view = source('pages/profile/index.wxml')
   assert.match(view, /<button[^>]*class="profile-header[^"]*"[^>]*bindtap="accountEntry"/)
   assert.doesNotMatch(view, /login-small|还未登录/)
@@ -231,9 +234,15 @@ test('个人中心采用整行账号入口和独立隐私组件，弹窗的单�
   assert.match(view, /<login-sheet id="login-sheet"/)
   assert.match(view, /<privacy-consent id="privacy-consent"/)
   const panel = source('components/login-sheet/index.wxml')
-  assert.ok(panel.indexOf('class="agreement ') > panel.indexOf('open-type="getPhoneNumber"'))
-  assert.match(panel, /wx:if="\{\{agreed && inviteReady && !inviteBusy && !inviteConflict\}\}"[^>]*open-type="getPhoneNumber"/)
-  assert.match(panel, /wx:else[^>]*bindtap="requireAgreement"/)
+  assert.doesNotMatch(panel, /<checkbox\b|agreementChange|requireAgreement/)
+  assert.match(panel, /privacyState === 'required'/)
+  assert.match(panel, /bindtap="openPrivacyContract"/)
+  assert.match(panel, /bindtap="refreshPrivacy"/)
+  assert.match(panel, /open-type="agreePrivacyAuthorization"[^>]*bindagreeprivacyauthorization="privacyAgreed"/)
+  assert.match(panel, /privacyState === 'ready'/)
+  assert.match(panel, /wx:if="\{\{inviteReady && !inviteBusy && !inviteConflict\}\}"[^>]*open-type="getPhoneNumber"[^>]*bindtap="beginPhoneAuthorization"[^>]*bindgetphonenumber="phoneLogin"/)
+  assert.match(panel, /bindtap="openAgreement"/)
+  assert.match(panel, /bindtap="openPrivacy"/)
   assert.match(panel, /role="dialog"/)
   assert.doesNotMatch(panel, /中国移动|登录其他账号|首次使用.*注册/)
   assert.match(source('custom-tab-bar/index.wxml'), /wx:if="\{\{!hidden\}\}"/)
@@ -259,7 +268,7 @@ test('其他登录方式只在失败或服务不可用时出现，仍进入原�
   const visible = data => vm.runInNewContext(condition, data)
   const h = harness(); await h.panel.open('/pages/checkout/index?source=buy-now')
   assert.equal(visible(h.panel.data), false)
-  h.panel.data.agreed = true
+  h.panel.beginPhoneAuthorization()
   await h.panel.phoneLogin({ detail: { errMsg: 'getPhoneNumber:fail user deny' } })
   assert.equal(visible(h.panel.data), true)
   h.panel.openAccountLogin()
@@ -272,11 +281,10 @@ test('其他登录方式只在失败或服务不可用时出现，仍进入原�
     unavailable.panel.openAccountLogin(); assert.equal(unavailable.routes.length, 1)
     assert.equal(unavailable.calls.length, 0)
   }
-  const retry = harness(); await retry.panel.open(''); retry.panel.data.agreed = true
+  const retry = harness(); await retry.panel.open(''); retry.panel.beginPhoneAuthorization()
   await retry.panel.phoneLogin({ detail: { errMsg: 'getPhoneNumber:fail not support' } })
   assert.equal(visible(retry.panel.data), true)
-  retry.panel.data.authorizingPhone = true; retry.panel.openAccountLogin(); assert.equal(retry.routes.length, 0)
-  retry.panel.data.authorizingPhone = false
+  retry.panel.beginPhoneAuthorization(); retry.panel.openAccountLogin(); assert.equal(retry.routes.length, 0)
   await retry.panel.phoneLogin({ detail: { errMsg: 'getPhoneNumber:ok', code: 'retry' } })
   assert.equal(retry.calls.length, 1); assert.equal(retry.events[0].name, 'success')
 })

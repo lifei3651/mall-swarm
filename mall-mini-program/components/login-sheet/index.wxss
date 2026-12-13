@@ -17,13 +17,10 @@
 .login-loading { padding: 24rpx 0 40rpx; color: var(--muted); text-align: center; font-size: 26rpx; }
 .login-panel .login-button { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 100%; max-width: 100%; min-height: 88rpx; height: auto; margin: 0; padding: 16rpx 24rpx; border-radius: 24rpx; line-height: 36rpx; font-size: 28rpx; font-weight: 600; background: var(--button); color: #fff; white-space: normal; }
 .login-panel .login-button.is-disabled { color: #788292; background: #eef0f3; }
-.agreement { display: flex; align-items: flex-start; margin-top: 12rpx; padding: 8rpx 0; border-radius: 12rpx; color: var(--muted); font-size: 22rpx; line-height: 34rpx; }
-.agreement-control { display: flex; flex: none; align-items: center; justify-content: center; min-width: 76rpx; min-height: 76rpx; margin: -19rpx 0 -19rpx -12rpx; }
-.agreement-checkbox { transform: scale(.72); transform-origin: center; }
-.agreement-copy { flex: 1; min-width: 0; }
-.privacy-link { color: var(--accent); }
-.agreement-required { background: var(--brand-soft); }
-.agreement-hint { margin-top: 8rpx; color: #b4233f; font-size: 24rpx; line-height: 36rpx; }
+.agreement, .wechat-privacy { text-align: center; color: var(--muted); font-size: 24rpx; line-height: 40rpx; }
+.agreement { margin-top: 12rpx; padding: 8rpx 0; }
+.wechat-privacy { margin: 0 0 20rpx; }
+.privacy-link { color: var(--accent); font-weight: 500; }
 .invite-tip { display: flex; flex-direction: column; gap: 4rpx; margin-top: 24rpx; padding-top: 20rpx; border-top: 1rpx solid var(--line); font-size: 24rpx; line-height: 36rpx; overflow-wrap: anywhere; }
 .invite-caption { color: var(--muted); }
 .invite-input-row { display: flex; align-items: center; gap: 16rpx; }

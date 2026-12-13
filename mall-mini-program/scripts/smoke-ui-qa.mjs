@@ -53,15 +53,24 @@ try {
   assert.equal(await page.data('form.receiverName'),'张三'); await mini.pageScrollTo(99999); await capture('address-parsed-not-saved')
   await mini.evaluate(()=>{wx.removeStorageSync('mall_mini_access_token');wx.removeStorageSync('mall_mini_member')})
   page = await mini.reLaunch('/pages/profile/index'); await page.waitFor(400)
-  await tap(page,'.profile-header')
-  const sheet = await page.$('#login-sheet'); assert.equal(await sheet.data('visible'),true); assert.equal(await sheet.data('agreed'),false)
-  await capture('guest-login-sheet-unchecked')
-  // The fixture cannot request real authorization; inject a denial before testing the fallback tap.
-  await mini.evaluate(()=>{
-    const pages=getCurrentPages(), panel=pages[pages.length-1].selectComponent('#login-sheet')
-    panel.agreementChange({detail:{value:['agreed']}})
-    return panel.phoneLogin({detail:{errMsg:'getPhoneNumber:fail user deny'}})
-  })
+  await mini.mockWxMethod('getPrivacySetting', { needAuthorization: false })
+  let sheet
+  try {
+    await tap(page,'.profile-header')
+    sheet = await page.$('#login-sheet')
+    assert.equal(await sheet.data('visible'),true)
+    assert.equal(await sheet.data('privacyState'),'ready')
+    assert.equal(await sheet.data('authorizingPhone'),false)
+    await capture('guest-login-sheet-ready')
+    // Inject a denial in the isolated project without requesting a real phone number.
+    await mini.evaluate(()=>{
+      const pages=getCurrentPages(), panel=pages[pages.length-1].selectComponent('#login-sheet')
+      panel.beginPhoneAuthorization()
+      return panel.phoneLogin({detail:{errMsg:'getPhoneNumber:fail user deny'}})
+    })
+  } finally {
+    await mini.restoreWxMethod('getPrivacySetting')
+  }
   await tapText(sheet,'其他登录方式')
   page = await waitRoute('pages/account-login/index')
   assert.equal(await page.data('agreed'),false); await capture('secondary-account-login')

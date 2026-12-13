@@ -10,19 +10,19 @@ const legal = require('../utils/legal')
 const source = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
 const version = 'MINI_PROGRAM_PRIVACY_V1'
 const ready = { enabled: true, phoneAuthorizationEnabled: true, privacyConsentVersion: version }
-function harness(runtime, { token = '', response = { accessToken: 'test-session' } } = {}) {
+function harness(runtime, { token = '', getPrivacySetting = ({ success }) => success({ needAuthorization: false }), response = { accessToken: 'test-session' } } = {}) {
   const module = { exports: {} }
   const calls = [], notices = [], navigations = []
   const mocks = {
     './auth': { runtime, login: async (data) => { calls.push(data); if (response.accessToken) token = response.accessToken; return response } },
     './session': { getToken: () => token },
-    './login-invitation': { data: { inviteReady: true }, methods: { syncInvitation() {}, loadInvitationMode() {}, invitationReady: () => true } },
+    './login-invitation': { data: { inviteReady: true }, methods: { syncInvitation() {}, loadInvitationMode() { return true }, invitationReady: () => true } },
     '../config/runtime': { PRIVACY_CONSENT_VERSION: version },
     './theme': { pageData: () => ({}), apply() {} }
   }
   runMiniScript(source('utils/login-flow.js'), {
     module, require: (id) => { assert.ok(mocks[id], id); return mocks[id] },
-    wx: { showToast: (value) => notices.push(value), navigateTo: (value) => navigations.push(value),
+    wx: { getPrivacySetting, showToast: (value) => notices.push(value), navigateTo: (value) => navigations.push(value),
       redirectTo: (value) => navigations.push(value), switchTab: (value) => navigations.push(value) }, setTimeout() {}
   })
   const page = { ...module.exports, data: { ...module.exports.data }, setData(patch) { Object.assign(this.data, patch) } }
@@ -33,7 +33,7 @@ test('用户取消或拒绝手机号授权是可恢复提示，不误报首次�
   for (const errMsg of ['getPhoneNumber:fail user deny', 'getPhoneNumber:fail cancel', 'getPhoneNumber:fail auth deny']) {
     const { page, calls } = harness(async () => ready)
     await page.loadRuntime()
-    page.data.agreed = true
+    page.beginPhoneAuthorization()
     await page.phoneLogin({ detail: { errMsg } })
     assert.equal(calls.length, 0)
     assert.equal(page.data.error, '')
@@ -48,7 +48,7 @@ test('手机号能力不足与不支持只解释不可用，不推断资质原�
   for (const errMsg of ['getPhoneNumber:fail no permission', 'getPhoneNumber:fail api is unauthorized', 'getPhoneNumber:fail not support']) {
     const { page, calls } = harness(async () => ready)
     await page.loadRuntime()
-    page.data.agreed = true
+    page.beginPhoneAuthorization()
     await page.phoneLogin({ detail: { errMsg: `${errMsg} sensitive-detail`, code: 'not-valid' } })
     assert.equal(calls.length, 0)
     assert.match(page.data.error, /暂不可用/)
@@ -61,14 +61,14 @@ test('手机号网络失败和返回凭证缺失分别提示，不因ok字符串
   for (const event of [undefined, {}, { detail: {} }, { detail: { errMsg: 'getPhoneNumber:ok' } },
     { detail: { errMsg: 'getPhoneNumber:ok', code: ' ' } }, { detail: { errMsg: 'getPhoneNumber:ok', code: {} } }]) {
     const { page, calls } = harness(async () => ready)
-    await page.loadRuntime(); page.data.agreed = true
+    await page.loadRuntime(); page.beginPhoneAuthorization()
     await page.phoneLogin(event)
     assert.equal(calls.length, 0)
     assert.match(page.data.error, /未收到有效.*重新/)
     assert.equal(page.data.showLoginHelp, true)
   }
   const { page, calls } = harness(async () => ready)
-  await page.loadRuntime(); page.data.agreed = true
+  await page.loadRuntime(); page.beginPhoneAuthorization()
   await page.phoneLogin({ detail: { errMsg: 'getPhoneNumber:fail network timeout' } })
   assert.match(page.data.error, /网络.*重试/)
   assert.equal(calls.length, 0)
@@ -76,13 +76,15 @@ test('手机号网络失败和返回凭证缺失分别提示，不因ok字符串
 
 test('首次微信关联反馈不把已有商城账号叫新注册，拒绝后成功重试清除旧提示', async () => {
   const { page, calls } = harness(async () => ready, { response: { phoneAuthorizationRequired: true } })
-  await page.loadRuntime(); page.data.agreed = true
+  await page.loadRuntime()
   await page.returningLogin()
   assert.match(page.data.loginNotice, /手机号.*继续登录或注册/)
   assert.doesNotMatch(page.data.loginNotice, /首次注册/)
   const retry = harness(async () => ready)
-  await retry.page.loadRuntime(); retry.page.data.agreed = true
+  await retry.page.loadRuntime()
+  retry.page.beginPhoneAuthorization()
   await retry.page.phoneLogin({ detail: { errMsg: 'getPhoneNumber:fail user deny' } })
+  retry.page.beginPhoneAuthorization()
   await retry.page.phoneLogin({ detail: { errMsg: 'getPhoneNumber:ok', code: 'valid-code' } })
   assert.equal(retry.page.data.loginNotice, '')
   assert.equal(retry.page.data.error, '')
@@ -129,7 +131,7 @@ test('登录上下文只使用受控任务名称，不把任意来源参数显�
 
 test('未知手机号失败保留安全的通用恢复提示，不回显微信原始返回', async () => {
   const { page, calls } = harness(async () => ready)
-  await page.loadRuntime(); page.data.agreed = true
+  await page.loadRuntime(); page.beginPhoneAuthorization()
   await page.phoneLogin({ detail: { errMsg: 'getPhoneNumber:fail unrecognized private-payload' } })
   assert.equal(calls.length, 0)
   assert.match(page.data.error, /授权未完成.*客服/)
@@ -137,40 +139,110 @@ test('未知手机号失败保留安全的通用恢复提示，不回显微信�
   assert.equal(page.data.showLoginHelp, true)
 })
 
-test('协议移到操作区下方，未同意时统一入口只提示而不登录或授权', async () => {
-  const { page, calls, notices } = harness(async () => ready)
-  await page.loadRuntime()
-  assert.equal(page.data.agreed, false)
-  await page.returningLogin()
-  page.requireAgreement()
-  await page.phoneLogin({ detail: { errMsg: 'getPhoneNumber:ok', code: 'ignored-before-consent' } })
-  assert.equal(calls.length, 0)
-  assert.equal(page.data.agreed, false)
-  assert.equal(page.data.agreementRequired, true)
-  assert.ok(notices.every((item) => /请先阅读/.test(item.title)))
-  const view = source('components/login-sheet/index.wxml')
-  assert.ok(view.indexOf('class="agreement ') > view.lastIndexOf('微信一键登录</button>'))
-  assert.match(view, /<button wx:if="\{\{agreed && inviteReady && !inviteBusy && !inviteConflict\}\}"[^>]*open-type="getPhoneNumber"/)
-  assert.match(view, /<button wx:else[^>]*bindtap="requireAgreement"/)
-  assert.match(view, /checked="\{\{agreed\}\}"/)
-})
+const approvedPhone = { detail: { errMsg: 'getPhoneNumber:ok', code: 'approved-phone-code' } }
 
-test('勾选只清除提示不自动登录，取消勾选后重新拦截授权', async () => {
-  const { page, calls } = harness(async () => ready)
-  await page.loadRuntime()
-  page.requireAgreement()
-  page.agreementChange({ detail: { value: ['agreed'] } })
-  assert.equal(page.data.agreementRequired, false)
+test('微信要求隐私授权时先展示指引，重新核验通过也不自动登录', async () => {
+  let needAuthorization = true
+  const { page, calls } = harness(async () => ready, {
+    getPrivacySetting: ({ success }) => success({ needAuthorization })
+  })
+  await page.onLoad()
+  assert.equal(page.data.privacyState, 'required')
+  page.beginPhoneAuthorization()
+  assert.equal(page.data.authorizingPhone, false)
+  await page.phoneLogin(approvedPhone)
+  await page.returningLogin()
   assert.equal(calls.length, 0)
-  await page.phoneLogin({ detail: { errMsg: 'getPhoneNumber:ok', code: 'approved-phone-code' } })
+  await page.privacyAgreed()
+  assert.equal(page.data.privacyState, 'required', '原生按钮事件不能替代微信授权状态')
+  needAuthorization = false
+  await page.privacyAgreed()
+  assert.equal(page.data.privacyState, 'ready')
+  assert.equal(calls.length, 0)
+  await page.phoneLogin(approvedPhone)
+  assert.equal(calls.length, 0, '没有主动点击手机号按钮不能登录')
+  page.beginPhoneAuthorization()
+  await page.phoneLogin(approvedPhone)
   assert.equal(calls.length, 1)
+  assert.equal(calls[0].privacyAgreed, true)
   assert.equal(calls[0].phoneCode, 'approved-phone-code')
   assert.equal(calls[0].privacyConsentVersion, version)
-  page.agreementChange({ detail: { value: [] } })
-  await page.returningLogin()
+})
+
+test('隐私检查失败、缺少接口或返回不完整时拦截登录，恢复后可以重试', async () => {
+  for (const getPrivacySetting of [null, ({ fail }) => fail({ errMsg: 'interrupted' }), ({ success }) => success({})]) {
+    const { page, calls } = harness(async () => ready, { getPrivacySetting })
+    await page.onLoad()
+    assert.equal(page.data.privacyState, 'failed')
+    page.beginPhoneAuthorization()
+    await page.phoneLogin(approvedPhone)
+    await page.returningLogin()
+    assert.equal(calls.length, 0)
+  }
+  let offline = true
+  const { page, calls } = harness(async () => ready, {
+    getPrivacySetting: ({ success, fail }) => offline ? fail({}) : success({ needAuthorization: false })
+  })
+  await page.onLoad()
+  assert.equal(page.data.privacyState, 'failed')
+  offline = false
+  await page.loadRuntime()
+  assert.equal(page.data.privacyState, 'ready')
+  assert.equal(calls.length, 0)
+})
+
+test('已授权用户一键登录，拒绝后不能复用上次点击，必须再次主动操作', async () => {
+  const { page, calls } = harness(async () => ready)
+  await page.onLoad()
+  assert.equal(page.data.privacyState, 'ready')
+  page.beginPhoneAuthorization()
+  await page.phoneLogin({ detail: { errMsg: 'getPhoneNumber:fail user deny' } })
+  await page.phoneLogin(approvedPhone)
+  assert.equal(calls.length, 0)
+  page.beginPhoneAuthorization()
+  await page.phoneLogin(approvedPhone)
   assert.equal(calls.length, 1)
-  assert.equal(page.data.agreed, false)
-  assert.equal(page.data.agreementRequired, true)
+  assert.equal(calls[0].privacyConsentVersion, version)
+  assert.equal(calls[0].phoneCode, approvedPhone.detail.code)
+})
+
+test('从协议页返回和手机号拒绝后重新核验，撤回授权不能沿用旧状态', async () => {
+  let needAuthorization = false
+  const { page, calls } = harness(async () => ready, {
+    getPrivacySetting: ({ success }) => success({ needAuthorization })
+  })
+  await page.onLoad()
+  page.beginPhoneAuthorization()
+  needAuthorization = true
+  await page.phoneLogin({ detail: { errMsg: 'getPhoneNumber:fail user deny' } })
+  assert.equal(page.data.privacyState, 'required')
+  needAuthorization = false
+  await page.onShow()
+  assert.equal(page.data.privacyState, 'ready')
+  await page.phoneLogin(approvedPhone)
+  needAuthorization = true
+  await page.onShow()
+  assert.equal(page.data.privacyState, 'required')
+  await page.returningLogin()
+  assert.equal(calls.length, 0)
+})
+
+test('晚到的微信授权查询不能覆盖更新后的需授权状态', async () => {
+  let resolveOld
+  const { page, calls } = harness(async () => ready, {
+    getPrivacySetting: ({ success }) => {
+      if (!resolveOld) resolveOld = success
+      else success({ needAuthorization: true })
+    }
+  })
+  const first = page.onLoad()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(page.data.privacyState, 'checking')
+  await page.loadRuntime()
+  resolveOld({ needAuthorization: false })
+  await first
+  assert.equal(page.data.privacyState, 'required')
+  assert.equal(calls.length, 0)
 })
 
 test('登录服务未就绪时准确提示服务状态，不误报只关闭了注册', async () => {
@@ -198,7 +270,8 @@ test('配置刷新失败必须禁用旧登录能力，恢复后允许重试且�
   await page.loadRuntime()
   assert.equal(page.data.error, '')
   assert.equal(page.data.enabled, true)
-  assert.equal(page.data.agreed, false)
+  assert.equal(page.data.privacyState, 'ready')
+  assert.equal(page.data.authorizingPhone, false)
   assert.equal(calls.length, 0)
 })
 
@@ -229,10 +302,10 @@ test('配置只接受真布尔值，手机号授权不能绕过登录能力门�
 test('隐私版本不匹配保持禁用且移除旧同意，返回页面会重新读取配置', async () => {
   let count = 0
   const { page } = harness(async () => { count++; return { ...ready, privacyConsentVersion: 'OTHER' } })
-  page.data.agreed = true
+  page.data.privacyState = 'ready'
   await page.loadRuntime()
   assert.equal(page.data.enabled, false)
-  assert.equal(page.data.agreed, false)
+  assert.notEqual(page.data.privacyState, 'ready')
   assert.match(page.data.error, /隐私版本/)
   page.onShow()
   await new Promise((resolve) => setImmediate(resolve))
@@ -242,7 +315,7 @@ test('隐私版本不匹配保持禁用且移除旧同意，返回页面会重�
 test('禁用手机号授权时即使收到事件也不提交注册请求', async () => {
   const { page, calls } = harness(async () => ({ ...ready, phoneAuthorizationEnabled: false }))
   await page.loadRuntime()
-  page.data.agreed = true
+  page.beginPhoneAuthorization()
   await page.phoneLogin({ detail: { errMsg: 'getPhoneNumber:ok', code: 'test-code' } })
   assert.equal(calls.length, 0)
 })
@@ -251,6 +324,8 @@ test('能力就绪时从微信授权界面返回不重新禁用按钮；页面�
   let count = 0
   const { page } = harness(async () => { count++; return ready })
   await page.loadRuntime()
+  page.beginPhoneAuthorization()
+  assert.equal(page.data.authorizingPhone, true)
   page.onShow()
   assert.equal(count, 1)
   assert.equal(page.data.enabled, true)
@@ -288,7 +363,7 @@ test('缺失联系方式显示未配置，不伪造客服号码或覆盖客户�
 
 test('已关联微信尝试仍要求手机号时保留备用入口，全页备用登录保留任务且不伪造会话', async () => {
   const { page, calls, navigations } = harness(async () => ready, { response: { phoneAuthorizationRequired: true } })
-  await page.loadRuntime(); page.data.agreed = true
+  await page.loadRuntime()
   await page.returningLogin()
   assert.equal(page.data.showLoginHelp, true)
   assert.equal(calls.length, 1)
