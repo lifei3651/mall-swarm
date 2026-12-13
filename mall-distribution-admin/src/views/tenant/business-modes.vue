@@ -4,15 +4,8 @@
     <el-alert title="邀请关系记录订单归属，推广资格决定谁可以获得佣金；佣金规则独立配置。普通顾客购物可给符合资格的邀请人计佣，无需自动升级。" type="info" :closable="false" show-icon />
     <el-card v-loading="loading" shadow="never">
       <el-form :model="form" label-position="left" label-width="132px" :disabled="loading || saving || !form.id">
-        <CustomerModeSettings :model="form" :can-edit="canEditInvitation" />
-        <section><h3>资金与商户</h3>
-          <el-form-item label="余额新交易" class="toggle-row"><span class="toggle-state">{{ Number(form.balanceTransactionsEnabled) === 1 ? '已开启' : '已关闭' }}</span><el-switch v-model="form.balanceTransactionsEnabled" aria-label="启用余额新交易" :active-value="1" :inactive-value="0" /></el-form-item>
-          <p>关闭后停止新的余额下单、付款、转账和人工加款；历史余额、原路退款、奖金入账、提现退出及流水追溯不删除。关闭前请核对待支付余额订单。</p>
-          <el-form-item label="多商户新业务" class="toggle-row"><span class="toggle-state">{{ Number(form.multiMerchantEnabled) === 1 ? '已开启' : '仅平台自营' }}</span><el-switch v-model="form.multiMerchantEnabled" aria-label="启用多商户新业务" :active-value="1" :inactive-value="0" /></el-form-item>
-          <p>关闭后原商户商品从前台隐藏，不能新上架或下单；商品和商户记录不删除。切换前创建的订单仍可支付、退款、履约、结算与审计。</p>
-        </section>
-        <section v-if="!form.businessMode"><h3>邀请与推广资格</h3>
-          <el-form-item label="邀请功能" class="toggle-row"><span class="toggle-state">{{ Number(form.invitationEnabled) === 1 ? '邀请开启（邀请码选填）' : '普通商城（无邀请）' }}</span><el-switch v-model="form.invitationEnabled" aria-label="启用邀请关系，注册无需邀请码" :active-value="1" :inactive-value="0" :disabled="!canEditInvitation" /></el-form-item>
+        <section v-if="!form.businessMode" id="invitation-settings"><h3>邀请与推广资格</h3>
+          <el-form-item label="邀请功能" class="toggle-row"><span class="toggle-state">{{ !snapshot ? '邀请状态未读取' : Number(form.invitationEnabled) === 1 ? '邀请开启（邀请码选填）' : '普通商城（无邀请）' }}</span><el-switch v-model="form.invitationEnabled" aria-label="启用邀请关系，注册无需邀请码" :active-value="1" :inactive-value="0" :disabled="!canEditInvitation" /></el-form-item>
           <p v-if="Number(form.invitationEnabled) === 1">邀请商城：已注册顾客分享公开页面时带本人邀请码；新顾客无需邀请码即可注册；分享链接自动带入邀请人。先注册后打开分享时，未绑定账号自动绑定一次；已经绑定的账号不更换邀请人。邀请关系不等于奖金资格。</p>
           <p v-else>普通商城模式：不显示新注册的邀请入口，新分享不带邀请码，旧邀请码也不能建立新的邀请关系；普通注册和购物不受影响，历史关系、订单和账务保留。</p>
           <p v-if="!canEditInvitation">调整邀请功能需要商城设置权限。</p>
@@ -33,6 +26,13 @@
           <p v-else-if="form.promotionJoinMode === 'AUTO_ON_INVITE'">邀请功能开启时，用户在注册时绑定邀请人，或先注册后首次通过有效分享绑定邀请人，都会立即开通基础推广资格；无分享的新注册按已启用的默认主账号配置首次绑定时也适用。邀请功能关闭时不产生新的受邀开通。</p>
           <p v-else-if="form.promotionJoinMode === 'MANUAL_REVIEW'">购物不会自动开通推广资格。管理员审核客户要求的资料后，在会员管理中明确开通。</p>
           <el-alert v-else title="这是老商城兼容方式。请确认客户业务及合规要求确实以购买作为资格条件，再用于新客户。" type="error" :closable="false" show-icon />
+        </section>
+        <CustomerModeSettings :model="form" :can-edit="canEditInvitation" />
+        <section id="balance-transactions"><h3>资金与商户</h3>
+          <el-form-item label="余额新交易" class="toggle-row"><span class="toggle-state">{{ Number(form.balanceTransactionsEnabled) === 1 ? '已开启' : '已关闭' }}</span><el-switch v-model="form.balanceTransactionsEnabled" aria-label="启用余额新交易" :active-value="1" :inactive-value="0" /></el-form-item>
+          <p>关闭后停止新的余额下单、付款、转账和人工加款；历史余额、原路退款、奖金入账、提现退出及流水追溯不删除。关闭前请核对待支付余额订单。</p>
+          <el-form-item label="多商户新业务" class="toggle-row"><span class="toggle-state">{{ Number(form.multiMerchantEnabled) === 1 ? '已开启' : '仅平台自营' }}</span><el-switch v-model="form.multiMerchantEnabled" aria-label="启用多商户新业务" :active-value="1" :inactive-value="0" /></el-form-item>
+          <p>关闭后原商户商品从前台隐藏，不能新上架或下单；商品和商户记录不删除。切换前创建的订单仍可支付、退款、履约、结算与审计。</p>
         </section>
         <section><h3>限时秒杀</h3>
           <el-form-item label="秒杀专区" class="toggle-row"><span class="toggle-state">{{ Number(form.flashSaleEnabled) === 1 ? '已开启' : '已关闭' }}</span><el-switch v-model="form.flashSaleEnabled" aria-label="启用秒杀专区" :active-value="1" :inactive-value="0" /></el-form-item>
@@ -56,13 +56,20 @@
 </template>
 <script setup>
 import CustomerModeSettings from '@/components/CustomerModeSettings.vue'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, nextTick, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getTenantBusinessModes, saveTenantBusinessModes } from '@/api/tenant'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { businessModeChanges } from '@/utils/businessModeChanges'
 import { useAppStore } from '@/store'
 const store=useAppStore()
+const route=useRoute()
+const scrollToSection = async () => {
+  await nextTick()
+  if (['#balance-transactions', '#invitation-settings'].includes(route?.hash)) document.getElementById(route?.hash.slice(1))?.scrollIntoView({ block: 'start' })
+}
+watch(() => route?.hash, scrollToSection)
 const canEditInvitation=computed(()=>store.hasPermission('config:shop'))
 const loading=ref(false);const saving=ref(false);const form=ref({invitationEnabled:0,defaultInviterEnabled:0,defaultInviterCode:'',balanceTransactionsEnabled:1,multiMerchantEnabled:1,promotionJoinMode:'MANUAL_REVIEW',flashSaleEnabled:0,flashSaleBonusMode:'NONE',repurchaseMallEnabled:0,repurchaseEligibilityMode:'PAID_MEMBER',repurchaseBonusMode:'NONE',couponEnabled:1})
 const snapshot = ref(null)
@@ -109,7 +116,7 @@ const save = async () => {
     ElMessage.success('业务模式已保存')
   } finally { saving.value = false }
 }
-onMounted(load)
+onMounted(async () => { await load(); await scrollToSection() })
 </script>
 <style scoped>
 .toggle-row :deep(.el-form-item__content){justify-content:flex-end;gap:12px}.toggle-state{color:var(--admin-muted);font-size:13px}

@@ -374,4 +374,22 @@ public class AlipayServiceImpl implements AlipayService {
             return false;
         }
     }
+    @Override
+    public com.macro.mall.distribution.service.WeChatPayService.RefundState queryRefund(String orderNo, String refundNo, BigDecimal amount) {
+        var unknown = com.macro.mall.distribution.service.WeChatPayService.RefundState.UNKNOWN;
+        try {
+            var request = new com.alipay.api.request.AlipayTradeFastpayRefundQueryRequest();
+            request.setBizContent(objectMapper.writeValueAsString(Map.of("out_trade_no", orderNo, "out_request_no", refundNo)));
+            var response = createClient().execute(request);
+            if (!response.isSuccess()) {
+                return "ACQ.REFUND_NOT_EXIST".equals(response.getSubCode())
+                        ? com.macro.mall.distribution.service.WeChatPayService.RefundState.NOT_FOUND : unknown;
+            }
+            if (!"REFUND_SUCCESS".equals(response.getRefundStatus())) return com.macro.mall.distribution.service.WeChatPayService.RefundState.PROCESSING;
+            if (!orderNo.equals(response.getOutTradeNo()) || !refundNo.equals(response.getOutRequestNo())
+                    || response.getRefundAmount() == null || amount.compareTo(new BigDecimal(response.getRefundAmount())) != 0) return unknown;
+            return com.macro.mall.distribution.service.WeChatPayService.RefundState.COMPLETED;
+        } catch (Exception e) { log.warn("支付宝退款查询未确认: refundNo={}, errorType={}", refundNo, e.getClass().getSimpleName()); return unknown; }
+    }
+
 }

@@ -2,7 +2,7 @@
   <div class="page-container">
     <el-card>
       <template #header>
-        <span>业绩查看设置</span>
+        <span>会员端业绩查看权限</span>
       </template>
       <el-form label-width="180px">
         <el-form-item label="团队业绩默认可见">

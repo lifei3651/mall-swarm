@@ -334,7 +334,7 @@ const routes = [
             path: 'business-modes',
             name: 'TenantBusinessModes',
             component: () => import('@/views/tenant/business-modes.vue'),
-            meta: { title: '团队、秒杀与复购模式', permission: 'config:bonus' },
+            meta: { title: '商城业务模块', permission: 'config:bonus' },
           },
           {
             path: 'flash-sales',
@@ -382,7 +382,7 @@ const routes = [
             path: 'erp',
             name: 'TenantErp',
             component: () => import('@/views/tenant/erp.vue'),
-            meta: { title: 'ERP订单对接', permission: 'config:integration' },
+            meta: { title: 'ERP与物流对接', permission: 'config:integration' },
           },
         ],
       },

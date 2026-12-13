@@ -249,7 +249,7 @@
                         {{ Number(row.order?.status) === 1 ? '取消并退款' : '取消订单' }}
                       </el-dropdown-item>
                       <el-dropdown-item v-else-if="canHandleAfterSale" disabled divided>{{ cancelUnavailableLabel(row) }}</el-dropdown-item>
-                      <el-dropdown-item v-if="canHandleAfterSale && canManualRefund(row)" command="REFUND" divided>特殊退款</el-dropdown-item>
+                      <el-dropdown-item v-if="canHandleAfterSale && !isMerchantUser" :disabled="!canManualRefund(row)" :title="manualRefundUnavailableLabel(row)" command="REFUND" divided>人工退款</el-dropdown-item>
                     </el-dropdown-menu>
                   </template>
                 </el-dropdown>
@@ -553,9 +553,9 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="manualRefundDialogVisible" title="特殊退款" class="admin-operation-dialog admin-operation-dialog--wide" destroy-on-close>
+    <el-dialog v-model="manualRefundDialogVisible" title="人工退款" class="admin-operation-dialog admin-operation-dialog--wide" destroy-on-close>
       <el-alert
-        title="前台售后期限已结束，后台退款会写入售后、财务和奖金冲销记录。"
+        title="人工退款不受前台售后期限限制；仅退已确认支付的剩余金额，按原渠道处理并保留审计记录。"
         type="warning"
         :closable="false"
         show-icon
@@ -1022,15 +1022,22 @@ const cancelUnavailableLabel = (row) => {
     4: '订单已关闭，无需再次取消',
   }[Number(row?.order?.status)] || '当前状态不可取消')
 }
-const afterSaleDeadline = (row) => {
-  const configured = Date.parse(String(row?.afterSaleDeadline || '').replace(' ', 'T'))
-  return Number.isFinite(configured) ? configured : Number.NaN
+const manualRefundUnavailableLabel = (row) => {
+  if (isMerchantUser.value) return '人工退款仅限平台授权管理员'
+  if (hasPendingAfterSale(row)) return '有处理中售后，请先核对原单；退款处理中不得重复发起'
+  if (!row?.order?.payTime || Number(row.order.payAmount || 0) <= 0) return '未确认成功支付，不能退款'
+  if (Number(row.order.lateRefundFlag || 0) > 0) return '迟到支付已进入原路退款，请核对原单'
+  if (!['WECHAT', 'BALANCE', 'ALIPAY'].includes(String(row.order.payType || '').toUpperCase())) return '历史支付渠道未知，请先核实'
+  const paid = Number(row.order.payAmount || 0)
+  const completed = (row.afterSales || []).filter(sale => Number(sale.status) === 1 && Number(sale.applyType) !== 3)
+  const refunded = Math.max(Number(row.finance?.finance?.refundAmount || row.finance?.refundAmount || 0), completed.reduce((sum, sale) => sum + Number(sale.refundAmount || 0), 0))
+  const productBase = Number(row.order.totalAmount || 0) - Number(row.order.discountAmount || 0)
+  if (paid <= refunded || productBase <= completed.reduce((sum, sale) => sum + Number(sale.productRefundAmount || 0), 0)
+      || !(row.items || []).some(item => remainingRefundQuantity(row, item) > 0)) return '没有剩余可退商品款或数量'
+  return ''
 }
-const isCustomerAfterSaleClosed = (row) => row?.afterSaleSelfServiceEnabled === false
-  || (Number.isFinite(afterSaleDeadline(row)) && Date.now() >= afterSaleDeadline(row))
 const canManualRefund = (row) => !isMerchantUser.value && !hasPendingAfterSale(row)
-  && [1, 2, 3].includes(Number(row?.order?.status))
-  && isCustomerAfterSaleClosed(row)
+  && !manualRefundUnavailableLabel(row)
 const canRefundUnshippedWithoutReturn = (row) => !isMerchantUser.value && canHandleAfterSale.value
   && Number(row?.order?.status) === 1 && !row?.order?.deliveryTime && !row?.order?.deliveryNo
   && !shipmentRows(row).length
@@ -1452,15 +1459,17 @@ const openManualRefund = (row) => {
     refundMode: 'QUANTITY',
     productRefundAmount: 0,
     items: Object.fromEntries((row.items || []).map((item) => [item.id, 0])),
-    reason: '客户自助售后入口已关闭，后台根据客服协商处理',
+    reason: '',
   }
   manualRefundDialogVisible.value = true
 }
 
 const submitManualRefund = async () => {
-  if (!currentOrder.value?.order?.id) return
+  if (!currentOrder.value?.order?.id || manualRefundLoading.value) return
+  if (!canManualRefund(currentOrder.value)) return ElMessage.warning(manualRefundUnavailableLabel(currentOrder.value))
+  if (!manualRefundForm.value.reason?.trim()) return ElMessage.warning('请填写人工退款原因')
   const items = Object.entries(manualRefundForm.value.items || {})
-    .map(([orderItemId, quantity]) => ({ orderItemId: Number(orderItemId), quantity: Math.trunc(Number(quantity || 0)) }))
+    .map(([orderItemId, quantity]) => ({ orderItemId, quantity: Math.trunc(Number(quantity || 0)) }))
     .filter((item) => item.quantity > 0)
   if (!items.length) {
     ElMessage.warning('请选择本次退款涉及的商品盒数')
@@ -1477,18 +1486,20 @@ const submitManualRefund = async () => {
   }
   manualRefundLoading.value = true
   try {
-    await manualRefundShopOrder(currentOrder.value.order.id, {
+    const response = await manualRefundShopOrder(currentOrder.value.order.id, {
       refundMode: manualRefundForm.value.refundMode,
       productRefundAmount: manualRefundForm.value.refundMode === 'AMOUNT'
         ? Number(manualRefundForm.value.productRefundAmount)
         : null,
       items,
-      reason: manualRefundForm.value.reason?.trim() || '后台超期退款',
+      reason: manualRefundForm.value.reason.trim(),
       applyType: 4,
       operatorId: currentOperator.value.id,
       operatorName: currentOperator.value.name,
     })
-    ElMessage.success('后台退款已登记并完成账务冲销')
+    if (Number(response.data?.status) === 1) ElMessage.success('退款已完成，并已同步退款账务')
+    else if (Number(response.data?.status) === 6) ElMessage.success('退款申请已登记，等待渠道确认，请勿重复发起')
+    else ElMessage.success('人工退款已登记，请核对原退款单状态')
     manualRefundDialogVisible.value = false
     await Promise.all([fetchOrders(), fetchWorkSummary()])
   } finally {
@@ -1565,12 +1576,12 @@ const confirmReturnReceived = async (sale) => {
       cancelButtonText: '取消',
     },
   )
-  await confirmShopAfterSaleReturnReceived(sale.id, {
+  const result = await confirmShopAfterSaleReturnReceived(sale.id, {
     auditRemark: auditRemark.trim(),
     auditUserId: currentOperator.value.id,
     auditUserName: currentOperator.value.name,
   })
-  ElMessage.success(retrying ? '渠道退款已恢复完成' : exchange ? '已确认退件，等待发出换货商品' : '已确认收货并完成退款处理')
+  ElMessage.success(exchange ? '已确认退件，等待发出换货商品' : Number(result?.data?.status) === 1 ? '退款已完成，请核对账务记录' : '退款处理中，等待渠道确认，请勿重复发起')
   await Promise.all([fetchOrders(), fetchWorkSummary()])
 }
 

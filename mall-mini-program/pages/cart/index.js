@@ -12,7 +12,6 @@ Page({
   data: { ...theme.pageData(), rows: [], total: '0.00', count: 0, totalCount: 0, selectedKinds: 0, manageMode: false, allSelected: false, checking: false, checkError: '', checkoutChecking: false },
   onShow() {
     this.inactive = false; theme.apply(this)
-    if (!this.data.manageMode && session.getToken()) cart.selectAll(true)
     this.refresh()
     if (cart.needsLegacyReview()) {
       const token = session.getToken()
@@ -78,8 +77,7 @@ Page({
   toggleManage() {
     if (this.quantityChecking || this.data.checkoutChecking || this.inactive) return
     const manageMode = !this.data.manageMode
-    // H5 enters management with no selection; ordinary checkout uses all rows.
-    cart.selectAll(!manageMode)
+    // Management exposes deletion actions without changing the chosen items.
     this.setData({ manageMode })
     this.renderLocalRows()
   },

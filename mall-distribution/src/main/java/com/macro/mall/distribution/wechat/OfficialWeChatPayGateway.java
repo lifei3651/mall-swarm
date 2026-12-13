@@ -114,6 +114,17 @@ public class OfficialWeChatPayGateway implements WeChatPayGateway {
                 transaction.getTransactionId());
     }
 
+    @Override
+    public RefundResult queryRefund(String refundNo) {
+        var request = new com.wechat.pay.java.service.refund.model.QueryByOutRefundNoRequest();
+        request.setOutRefundNo(refundNo);
+        try { return refund(bundle().refunds().queryByOutRefundNo(request)); }
+        catch (com.wechat.pay.java.core.exception.ServiceException e) {
+            if ("RESOURCE_NOT_EXISTS".equals(e.getErrorCode())) return null;
+            throw e;
+        }
+    }
+
     private RefundResult refund(Refund refund) {
         return new RefundResult(refund.getStatus() == null ? null : refund.getStatus().name(),
                 refund.getOutTradeNo(), refund.getOutRefundNo(),

@@ -48,4 +48,8 @@ public interface AlipayService {
      * @return 是否退款成功
      */
     boolean refund(String orderNo, String refundNo, String refundAmount, String reason);
+
+    default WeChatPayService.RefundState queryRefund(String orderNo, String refundNo, java.math.BigDecimal amount) {
+        return WeChatPayService.RefundState.UNKNOWN;
+    }
 }

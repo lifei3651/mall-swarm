@@ -385,6 +385,7 @@ Page({
     }
     feedback.update(this, { submitting: true })
     const token = session.getToken(), payType = this.data.payType
+    const submittedCartKeys = this.data.rows.map(row => row.key)
     const current = () => token === session.getToken()
     wx.showLoading({ title: '正在提交订单', mask: true })
     let paymentId = null
@@ -400,7 +401,9 @@ Page({
       this.createdPaymentId = paymentId || 'CREATED_WITH_UNKNOWN_ID'
       if (!paymentId) throw new Error('订单已提交，但订单标识异常，请到“我的订单”核对状态后再操作')
       if (this.directMode) cart.clearDirectCheckout()
-      else if (!this.flashSaleMode) cart.clearSelected()
+      // Returning to the cart during submission can change selection. Remove
+      // only this order's rows, preserving items that were not submitted.
+      else if (!this.flashSaleMode) cart.removeMany(submittedCartKeys)
       wx.hideLoading()
       if (payType === 'BALANCE') {
         if (this.inactive) return

@@ -152,7 +152,7 @@ module.exports = {
       const result = await auth.login({ phoneCode, inviteCode, privacyConsentVersion: this.data.privacyVersion })
       if (sequence !== this._loginSequence || this._inactive) return
       if (result && result.phoneAuthorizationRequired) {
-        feedback.update(this, { loginNotice: '此微信尚未关联商城账号，请通过手机号验证后继续登录或注册。', showLoginHelp: !this.data.phoneEnabled })
+        feedback.update(this, { loginNotice: '此微信尚未关联商城账号，请通过手机号验证后继续登录或注册。', showLoginHelp: true })
         return
       }
       if (!result || typeof result.accessToken !== 'string' || !result.accessToken || session.getToken() !== result.accessToken) {
@@ -163,7 +163,8 @@ module.exports = {
       if (result.newMember && typeof this.beginProfile === 'function') { this.beginProfile(); return }
       this.finish()
     } catch (error) {
-      if (sequence === this._loginSequence && !this._inactive) feedback.update(this, { error: error && error.message || '登录失败，请重试或联系商城客服', showLoginHelp: true })
+      if (sequence === this._loginSequence && !this._inactive) feedback.update(this, { error: error && error.message || '登录失败，请重试或联系商城客服', showLoginHelp: true,
+        ...(inviteCode ? { inviteExpanded: true } : {}) })
     } finally {
       if (sequence === this._loginSequence && !this._inactive) feedback.update(this, { submitting: false })
     }

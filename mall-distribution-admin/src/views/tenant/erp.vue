@@ -1,5 +1,6 @@
 <template>
   <div class="page-container">
+    <h2>ERP与物流对接</h2>
     <el-alert title="配置完成并启用后，商城支付订单会自动入ERP推单队列。密钥仅可写入，页面不会回显。" type="info" :closable="false" class="mb-16" />
     <el-button type="primary" @click="openDialog()">新增/配置 ERP</el-button>
     <el-table :data="integrations" v-loading="loading" class="mt-16">

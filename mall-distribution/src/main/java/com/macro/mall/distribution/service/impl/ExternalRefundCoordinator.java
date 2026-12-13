@@ -81,7 +81,12 @@ public class ExternalRefundCoordinator {
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
-    public void process(Long afterSaleId) {
+    public void process(Long afterSaleId) { process(afterSaleId, true); }
+
+    /** Called only after a newly committed transition into refund processing. Stable refund number is retained. */
+    public void submitNewRefund(Long afterSaleId) { process(afterSaleId, false); }
+
+    private void process(Long afterSaleId, boolean recovery) {
         DmsShopAfterSale afterSale = afterSaleDao.selectById(afterSaleId);
         if (afterSale == null || !Integer.valueOf(6).equals(afterSale.getStatus())) return;
         DmsShopOrder order = orderDao.selectById(afterSale.getOrderId());
@@ -95,6 +100,12 @@ public class ExternalRefundCoordinator {
         String reason = "商城售后退款：" + (afterSale.getReason() == null ? "后台处理" : afterSale.getReason());
         if ("ALIPAY".equalsIgnoreCase(order.getPayType())) {
             if (!alipayService.isConfigured()) Asserts.fail("支付宝退款未配置，请先完成支付宝密钥配置");
+            if (recovery) {
+                WeChatPayService.RefundState known = alipayService.queryRefund(paymentOrderNo, afterSale.getAfterSaleNo(), afterSale.getRefundAmount());
+                if (known == WeChatPayService.RefundState.COMPLETED) { completeChannelRefund(afterSaleId, "支付宝"); return; }
+                if (known == WeChatPayService.RefundState.PROCESSING) return;
+                if (known != WeChatPayService.RefundState.NOT_FOUND) Asserts.fail("支付宝退款结果尚未确认，请核对原退款单，禁止重新出款");
+            }
             boolean success = alipayService.refund(paymentOrderNo, afterSale.getAfterSaleNo(),
                     afterSale.getRefundAmount().setScale(2, RoundingMode.HALF_UP).toPlainString(), reason);
             if (!success) Asserts.fail("支付宝退款失败，售后已保留在退款处理中，可核对后重试");
@@ -102,6 +113,12 @@ public class ExternalRefundCoordinator {
             return;
         }
         if (!weChatPayService.isConfigured()) Asserts.fail("微信退款未配置，请先完成微信支付商户配置");
+        if (recovery) {
+            WeChatPayService.RefundState known = weChatPayService.queryRefund(paymentOrderNo, afterSale.getAfterSaleNo(), afterSale.getRefundAmount(), paymentAmount(order));
+            if (known == WeChatPayService.RefundState.COMPLETED) { completeChannelRefund(afterSaleId, "微信支付"); return; }
+            if (known == WeChatPayService.RefundState.PROCESSING) return;
+            if (known != WeChatPayService.RefundState.NOT_FOUND) Asserts.fail("微信退款结果尚未确认，请核对原退款单，禁止重新出款");
+        }
         WeChatPayService.RefundState state = weChatPayService.requestRefund(paymentOrderNo,
                 afterSale.getAfterSaleNo(), afterSale.getRefundAmount(), paymentAmount(order), reason);
         if (state == WeChatPayService.RefundState.FAILED) {
@@ -111,6 +128,7 @@ public class ExternalRefundCoordinator {
             log.info("微信退款已受理，等待异步结果: afterSaleId={}, afterSaleNo={}", afterSaleId, afterSale.getAfterSaleNo());
             return;
         }
+        if (state != WeChatPayService.RefundState.COMPLETED) Asserts.fail("微信退款结果尚未确认，请核对原退款单");
         completeChannelRefund(afterSaleId, "微信支付");
     }
 
@@ -245,7 +263,7 @@ public class ExternalRefundCoordinator {
             reconcilePartiallyShippedOrder(order, originalQuantity - refundedQuantity);
             return;
         }
-        if (orderDao.closeAfterSale(order.getId()) != 1) {
+        if (!Integer.valueOf(4).equals(order.getStatus()) && orderDao.closeAfterSale(order.getId()) != 1) {
             throw new IllegalStateException("外部渠道已退款，但订单关闭状态保存失败，请使用同一售后单重试恢复");
         }
         if (order.getCouponClaimId() != null) couponService.releaseFullyRefunded(order);

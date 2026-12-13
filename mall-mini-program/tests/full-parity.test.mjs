@@ -65,15 +65,17 @@ test('历史订单限购拒绝、限购接口故障、换号晚响应均不得�
   assert.equal(env.load('utils/cart').count(), 0)
 })
 
-test('购物车按H5默认全选，进入管理清空选择，批删先确认，退出管理恢复全量结算', async () => {
+test('购物车普通态可选择商品，管理切换保留选择，批删先确认且保留未选商品', async () => {
   const env = commerceEnv(respondGoods), cart = env.load('utils/cart'), page = env.page('cart')
   cart.add({ productId: '7', skuId: '71', quantity: 2, salePrice: 0 }); cart.add({ productId: '7', skuId: '72', quantity: 1, salePrice: 20 })
   page.onShow(); await tick(); assert.equal(page.data.count, 3)
-  page.toggleManage(); await tick(); assert.equal(page.data.count, 0); assert.equal(page.data.manageMode, true)
-  page.toggle({ currentTarget: { dataset: { key: '7:71' } }, detail: { value: ['selected'] } }); await tick()
+  page.toggle({ currentTarget: { dataset: { key: '7:72' } }, detail: { value: [] } }); await tick()
+  page.toggleManage(); await tick(); assert.equal(page.data.count, 2); assert.equal(page.data.manageMode, true)
   page.removeSelected(); await tick(); assert.equal(cart.list().length, 1); assert.equal(cart.list()[0].skuId, '72')
   assert.match(env.notices.join(), /删除选中的 1 种商品，共 2 件/)
-  page.toggleManage(); await tick(); assert.equal(page.data.count, 1); assert.equal(page.data.manageMode, false)
+  page.toggleManage(); await tick(); assert.equal(page.data.count, 0); assert.equal(page.data.manageMode, false)
+  assert.equal(cart.list()[0].selected, false)
+  page.toggle({ currentTarget: { dataset: { key: '7:72' } } }); assert.equal(page.data.count, 1)
 })
 
 test('清空确认取消或弹窗期间换号不清购物车；正常退出仅清本账号，过期保留', async () => {

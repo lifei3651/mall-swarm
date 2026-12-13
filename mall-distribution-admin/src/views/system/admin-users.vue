@@ -95,9 +95,12 @@
           <el-input v-model="form.roleCode" placeholder="例如 FINANCE / OPERATOR" />
         </el-form-item>
         <el-form-item v-if="!isMerchantUser" label="账号归属">
-          <el-select v-model="form.merchantId" clearable filterable placeholder="平台后台账号" style="width:100%" @change="handleMerchantBindingChange">
+          <el-select v-model="form.merchantId" :empty-values="[undefined, '']" filterable placeholder="请选择账号归属" :loading="merchantOptionsLoading" :disabled="merchantOptionsLoading || !!merchantOptionsError" style="width:100%" @change="handleMerchantBindingChange">
+            <el-option label="平台后台账号" :value="null" />
             <el-option v-for="item in merchantOptions" :key="item.id" :label="`${item.merchantName}（${item.merchantNo}）`" :value="item.id" />
           </el-select>
+          <div v-if="merchantOptionsError" class="field-help" role="alert">{{ merchantOptionsError }} <el-button link type="primary" @click="fetchMerchantOptions">重试加载</el-button></div>
+          <div v-else-if="!merchantOptionsLoading && merchantOptions.length === 0" class="field-help">当前没有可绑定的商户，仍可选择平台后台账号。</div>
           <div class="field-help">绑定商户后，该账号只能维护本商户商品、查看本商户货款并申请提现，不能进入平台财务处理、审核、会员或系统设置。</div>
         </el-form-item>
         <el-form-item label="权限" prop="permissions">
@@ -175,6 +178,8 @@ const query = reactive({ keyword: '', status: undefined })
 const users = ref([])
 const permissionOptions = ref([])
 const merchantOptions = ref([])
+const merchantOptionsLoading = ref(false)
+const merchantOptionsError = ref('')
 const loading = ref(false)
 const saving = ref(false)
 const editorVisible = ref(false)
@@ -249,6 +254,21 @@ const fetchPermissionOptions = async () => {
   permissionOptions.value = res.data || []
 }
 
+const fetchMerchantOptions = async () => {
+  if (isMerchantUser.value) return
+  merchantOptionsLoading.value = true
+  merchantOptionsError.value = ''
+  try {
+    const res = await listAdminMerchantOptions()
+    if (!Array.isArray(res.data)) throw new Error('INVALID_OPTIONS')
+    merchantOptions.value = res.data
+  } catch {
+    merchantOptionsError.value = '商户归属加载失败，请重试后保存。'
+  } finally {
+    merchantOptionsLoading.value = false
+  }
+}
+
 const handleSearch = () => {
   pagination.page = 1
   fetchUsers()
@@ -276,11 +296,15 @@ const openEditor = (row) => {
 }
 
 const submitUser = async () => {
+  if (!isMerchantUser.value && (merchantOptionsLoading.value || merchantOptionsError.value)) {
+    ElMessage.warning(merchantOptionsError.value || '正在加载账号归属，请稍后保存')
+    return
+  }
   await formRef.value?.validate()
   saving.value = true
   try {
     const payload = {
-      username: form.username,
+      ...(form.id ? {} : { username: form.username }),
       nickname: form.nickname,
       roleCode: form.roleCode,
       permissions: normalizePermissions(form.permissions),
@@ -397,8 +421,7 @@ const permissionLabel = (permission) => {
 const isCurrentUser = (row) => String(row.id) === String(store.userInfo.id)
 
 onMounted(async () => {
-  await Promise.all([fetchPermissionOptions(), listAdminMerchantOptions().then((res) => { merchantOptions.value = res.data || [] })])
-  fetchUsers()
+  await Promise.allSettled([fetchPermissionOptions(), fetchMerchantOptions(), fetchUsers()])
 })
 </script>
 

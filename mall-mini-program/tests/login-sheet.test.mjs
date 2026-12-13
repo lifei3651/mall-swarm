@@ -241,12 +241,42 @@ test('个人中心采用整行账号入口和独立隐私组件，弹窗的单�
   assert.match(source('components/login-sheet/index.wxss'), /\.login-panel \.login-button\.is-disabled\s*\{[^}]*background: #eef0f3/)
   assert.doesNotMatch(source('components/login-sheet/index.wxss'), /\[disabled\]/)
   assert.match(source('components/login-sheet/index.wxml'), /class="login-button[^"\n]*is-disabled/)
-  assert.match(panel, /微信手机号一键登录/)
-  assert.match(panel, /微信快捷登录/)
-  assert.match(panel, /授权手机号即可登录，首次使用将自动创建商城账号/)
+  assert.match(panel, /微信一键登录/)
+  assert.doesNotMatch(panel, /微信快捷登录|微信手机号一键登录/)
+  assert.match(panel, /授权手机号，首次登录自动创建账号/)
   assert.match(panel, /wx:if="\{\{presentation === 'page'\}\}" class="login-brand"/)
   assert.doesNotMatch(panel, /wx:if="\{\{presentation === 'page'\}\}" class="login-logo"/)
   assert.match(panel, /账号登录/)
-  assert.match(panel, /查看邀请码/)
+  assert.doesNotMatch(panel, /查看邀请码|收起邀请码|alternative-divider/)
+  assert.match(panel, /其他登录方式/)
   assert.doesNotMatch(panel, /好物与服务，从这里开始|其他方式登录 \/ 注册/)
+})
+
+
+test('其他登录方式只在失败或服务不可用时出现，仍进入原账号表单并保留原任务', async () => {
+  const view = source('components/login-sheet/index.wxml')
+  const condition = view.match(/<view wx:if="\{\{([^}]+)\}\}" class="login-alternatives">/)[1]
+  const visible = data => vm.runInNewContext(condition, data)
+  const h = harness(); await h.panel.open('/pages/checkout/index?source=buy-now')
+  assert.equal(visible(h.panel.data), false)
+  h.panel.data.agreed = true
+  await h.panel.phoneLogin({ detail: { errMsg: 'getPhoneNumber:fail user deny' } })
+  assert.equal(visible(h.panel.data), true)
+  h.panel.openAccountLogin()
+  assert.equal(h.panel.data.visible, false)
+  assert.equal(h.routes[0].url, '/pages/account-login/index?redirect=%2Fpages%2Fcheckout%2Findex%3Fsource%3Dbuy-now')
+  assert.deepEqual(h.events.map(event => event.name), ['close'])
+  for (const runtime of [async () => ({ ...ready, phoneAuthorizationEnabled: false }), async () => ({ enabled: false }), async () => { throw Error('offline') }]) {
+    const unavailable = harness({ runtime }); await unavailable.panel.open('')
+    assert.equal(visible(unavailable.panel.data), true)
+    unavailable.panel.openAccountLogin(); assert.equal(unavailable.routes.length, 1)
+    assert.equal(unavailable.calls.length, 0)
+  }
+  const retry = harness(); await retry.panel.open(''); retry.panel.data.agreed = true
+  await retry.panel.phoneLogin({ detail: { errMsg: 'getPhoneNumber:fail not support' } })
+  assert.equal(visible(retry.panel.data), true)
+  retry.panel.data.authorizingPhone = true; retry.panel.openAccountLogin(); assert.equal(retry.routes.length, 0)
+  retry.panel.data.authorizingPhone = false
+  await retry.panel.phoneLogin({ detail: { errMsg: 'getPhoneNumber:ok', code: 'retry' } })
+  assert.equal(retry.calls.length, 1); assert.equal(retry.events[0].name, 'success')
 })

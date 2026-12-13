@@ -197,6 +197,22 @@ public class WeChatPayServiceImpl implements WeChatPayService {
     }
 
     @Override
+    public RefundState queryRefund(String paymentNo, String refundNo, BigDecimal refundAmount, BigDecimal paymentAmount) {
+        requireConfigured();
+        try {
+            var result = gateway.queryRefund(refundNo);
+            if (result == null) return RefundState.NOT_FOUND;
+            validateRefundResult(result, paymentNo, refundNo, refundAmount, paymentAmount);
+            if ("SUCCESS".equals(result.state())) return RefundState.COMPLETED;
+            if ("PROCESSING".equals(result.state())) return RefundState.PROCESSING;
+            return RefundState.FAILED;
+        } catch (Exception ex) {
+            log.warn("微信退款查询未确认: refundNo={}, errorType={}", refundNo, errorType(ex));
+            return RefundState.UNKNOWN;
+        }
+    }
+
+    @Override
     public WeChatPayGateway.RefundNotification parseRefundNotification(WeChatPayGateway.NotificationRequest request) {
         requireConfigured();
         try {

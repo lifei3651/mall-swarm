@@ -93,8 +93,8 @@ public class AdminUserServiceImpl implements AdminUserService {
         String temporaryPassword = null;
         LocalDateTime credentialExpiresAt = null;
         if (dto.getId() == null) {
-            if (dto.getUsername() == null || dto.getUsername().isBlank()) {
-                Asserts.fail("账号不能为空");
+            if (dto.getUsername() == null || !dto.getUsername().matches("^[A-Za-z][A-Za-z0-9_]{3,31}$")) {
+                Asserts.fail("后台账号需为4至32位，必须以英文字母开头且仅支持字母、数字和下划线");
             }
             if (adminUserDao.selectByUsername(dto.getUsername()) != null) {
                 Asserts.fail("账号已存在");
@@ -270,6 +270,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         if (dto.getMerchantId() != null) {
             com.macro.mall.distribution.entity.DmsMerchant merchant = merchantDao.selectById(dto.getMerchantId());
             if (merchant == null || "EXITED".equals(merchant.getExitStatus())) Asserts.fail("绑定商户不存在或已退出");
+            if (!(merchant.getTenantId() == null ? Long.valueOf(1L) : merchant.getTenantId()).equals(com.macro.mall.common.tenant.TenantContext.getTenantId())) Asserts.fail("不能绑定其他租户的商户");
             Set<String> allowed = new LinkedHashSet<>(MERCHANT_STAFF_PERMISSIONS);
             if (actor.getMerchantId() == null) allowed.add("merchant:staff-manage");
             if (!allowed.containsAll(permissionSet(user))) Asserts.fail("商户工作台账号只能授予本商户商品、订单、售后和货款权限");

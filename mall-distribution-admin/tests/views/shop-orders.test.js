@@ -88,7 +88,7 @@ describe('商城订单取消入口', () => {
     expect(source).toContain('canHandleAfterSale && canMerchantFulfill(row)')
     expect(source).toContain('v-if="canReadOrderFinance" command="BONUS"')
     expect(source).toContain('canHandleAfterSale && canCancelAdminOrder(row)')
-    expect(source).toContain('canHandleAfterSale && canManualRefund(row)')
+    expect(source).toContain('canHandleAfterSale && !isMerchantUser')
   })
 
   it('待售后和已退款筛选只向具有售后权限的账号展示', async () => {
@@ -101,8 +101,8 @@ describe('商城订单取消入口', () => {
   it('后台新退款只登记为独立特殊退款，保留历史仅退款记录只读', async () => {
     const source = await readFile(sourcePath, 'utf8')
 
-    expect(source).toContain('command="REFUND" divided>特殊退款')
-    expect(source).toContain('title="特殊退款"')
+    expect(source).toContain('command="REFUND" divided>人工退款')
+    expect(source).toContain('title="人工退款"')
     expect(source).toContain('applyType: 4')
     expect(source).not.toContain('applyType: 1,')
     expect(source).toContain('[1, 2, 4].includes(Number(item.applyType))')
@@ -279,10 +279,10 @@ describe('商城订单取消入口', () => {
   it('后台退款遵循服务端售后配置，不再自行写死下单后7天', async () => {
     const source = await readFile(sourcePath, 'utf8')
 
-    expect(source).toContain('row?.afterSaleDeadline')
-    expect(source).toContain('row?.afterSaleSelfServiceEnabled === false')
-    expect(source).toContain('isCustomerAfterSaleClosed(row)')
-    expect(source).toContain('客户自助售后入口已关闭，后台根据客服协商处理')
+    expect(source).toContain('manualRefundUnavailableLabel(row)')
+    expect(source).toContain('row?.order?.payTime')
+    expect(source).not.toContain('&& isCustomerAfterSaleClosed(row)')
+    expect(source).toContain('人工退款不受前台售后期限限制')
     expect(source).not.toContain('created + 7 * 24 * 60 * 60 * 1000')
     expect(source).not.toContain('订单超过前台7天售后期限')
   })

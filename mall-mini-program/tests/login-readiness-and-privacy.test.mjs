@@ -149,7 +149,7 @@ test('协议移到操作区下方，未同意时统一入口只提示而不登�
   assert.equal(page.data.agreementRequired, true)
   assert.ok(notices.every((item) => /请先阅读/.test(item.title)))
   const view = source('components/login-sheet/index.wxml')
-  assert.ok(view.indexOf('class="agreement ') > view.lastIndexOf('微信手机号一键登录</button>'))
+  assert.ok(view.indexOf('class="agreement ') > view.lastIndexOf('微信一键登录</button>'))
   assert.match(view, /<button wx:if="\{\{agreed && inviteReady && !inviteBusy && !inviteConflict\}\}"[^>]*open-type="getPhoneNumber"/)
   assert.match(view, /<button wx:else[^>]*bindtap="requireAgreement"/)
   assert.match(view, /checked="\{\{agreed\}\}"/)
@@ -283,4 +283,17 @@ test('缺失联系方式显示未配置，不伪造客服号码或覆盖客户�
   assert.match(legal.miniPrivacy, /小程序本地缓存/)
   assert.match(legal.miniPrivacy, /换绑手机号.*联系客服/)
   assert.match(source('pages/legal/index.wxml'), /商城通用隐私政策/)
+})
+
+
+test('已关联微信尝试仍要求手机号时保留备用入口，全页备用登录保留任务且不伪造会话', async () => {
+  const { page, calls, navigations } = harness(async () => ready, { response: { phoneAuthorizationRequired: true } })
+  await page.loadRuntime(); page.data.agreed = true
+  await page.returningLogin()
+  assert.equal(page.data.showLoginHelp, true)
+  assert.equal(calls.length, 1)
+  assert.equal(navigations.length, 0)
+  page.properties = { presentation: 'page' }; page.redirect = '/pages/address/index'
+  page.openAccountLogin()
+  assert.equal(navigations[0].url, '/pages/account-login/index?redirect=%2Fpages%2Faddress%2Findex')
 })

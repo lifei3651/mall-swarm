@@ -27,9 +27,15 @@ public interface WeChatPayService {
     /** 使用稳定退款单号恢复本地已持久化为处理中的迟到支付退款。 */
     int reconcileProcessingLatePaymentRefunds(int limit);
 
+    default RefundState queryRefund(String paymentNo, String refundNo, BigDecimal refundAmount, BigDecimal paymentAmount) {
+        return RefundState.UNKNOWN;
+    }
+
     enum RefundState {
         COMPLETED,
         PROCESSING,
-        FAILED
+        FAILED,
+        NOT_FOUND,
+        UNKNOWN
     }
 }

@@ -38,7 +38,7 @@ public class AdminUserController {
 
     @Operation(summary = "保存后台账号")
     @PostMapping
-    public CommonResult<DmsAdminUser> saveUser(@Valid @RequestBody AdminUserSaveDTO dto) {
+    public CommonResult<DmsAdminUser> saveUser(@org.springframework.validation.annotation.Validated({jakarta.validation.groups.Default.class, AdminUserSaveDTO.Create.class}) @RequestBody AdminUserSaveDTO dto) {
         return CommonResult.success(adminUserService.saveUser(dto));
     }
 

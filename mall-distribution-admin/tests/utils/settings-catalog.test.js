@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   SETTINGS_ENTRIES,
+  settingsGroupsFor,
+  settingsMenuPath,
+  invitationStatus,
   SETTINGS_GROUPS,
   settingsEntriesFor,
   settingsGroupFor,
@@ -16,6 +19,25 @@ import {
 import { businessModeChanges } from '../../src/utils/businessModeChanges'
 const account = (permissions, merchantId) => ({ userInfo: { merchantId }, hasPermission: (permission) => permissions.includes('*') || permissions.includes(permission) })
 describe('集中设置入口权限与搜索', () => {
+
+  it('六分类与旧客服链接迁移，地址及账号统一归属但商户唯一入口保留', () => {
+    const platform = account(['*'])
+    expect(settingsGroupsFor(platform).map(item => item.title)).toEqual(['商城基础','品牌与页面','业务模式与奖金','余额与提现','账号与权限','第三方服务'])
+    const items = [{path:'/shop/service-addresses'}, {path:'/system/admin-users'}, {path:'/shop/orders'}, {path:'/merchant/staff'}]
+    expect(withoutSettingsEditors(items)).toEqual(items.slice(2))
+    expect(withoutSettingsEditors(items, 9)).toEqual(items)
+    expect(settingsMenuPath({path:'/shop/service-addresses',query:{}}, platform)).toBe('/settings?group=base')
+    expect(settingsMenuPath({path:'/system/admin-users',query:{}}, platform)).toBe('/settings?group=security')
+    expect(settingsMenuPath({path:'/tenant/business-modes',query:{},hash:''}, platform)).toBe('/settings?group=team')
+    expect(settingsMenuPath({path:'/tenant/business-modes',query:{},hash:'#balance-transactions'}, platform)).toBe('/settings?group=finance')
+    expect(settingsMenuPath({path:'/settings',query:{group:'service'}}, platform)).toBe('/settings?group=base')
+    expect(settingsMenuPath({path:'/shop/service-addresses',query:{}}, account(['*'],9))).toBe('/shop/service-addresses')
+    expect(settingsGroupsFor(account(['finance:manage'])).map(item => item.key)).toEqual(['finance'])
+    expect(settingsGroupsFor(account(['system:manage'])).map(item => item.key)).toEqual(['security'])
+    expect(invitationStatus(1)).toBe('邀请：已开启')
+    expect(invitationStatus(0)).toBe('邀请：已关闭')
+    expect(invitationStatus(null)).toBe('邀请状态未读取')
+  })
   it('未授权账号没有入口，商家即使带通配符也不进入平台设置', () => {
     expect(canAccessSettings(account([]))).toBe(false)
     expect(settingsEntriesFor(account(['*'], 1))).toEqual([])
@@ -74,10 +96,10 @@ describe('集中设置入口权限与搜索', () => {
   })
   it('旧编辑地址与客服锚点正确定位，未知或无权限分类回退', () => {
     const entries = settingsEntriesFor(account(['config:shop']))
-    expect(settingsGroupFor({ path:'/tenant/profile', hash:'#customer-service', query:{} }, entries)).toBe('service')
+    expect(settingsGroupFor({ path:'/tenant/profile', hash:'#customer-service', query:{} }, entries)).toBe('base')
     expect(settingsGroupFor({ path:'/settings', query:{ group:'finance' } }, entries)).toBe('base')
     expect(settingsGroupFor({ path:'/settings', query:{ group:'appearance' } }, entries)).toBe('appearance')
-    expect(settingsGroupFor({ path:'/tenant/profile/', hash:'#customer-service', query:{} }, entries)).toBe('service')
+    expect(settingsGroupFor({ path:'/tenant/profile/', hash:'#customer-service', query:{} }, entries)).toBe('base')
   })
 })
 describe('业务模式影响摘要', () => {

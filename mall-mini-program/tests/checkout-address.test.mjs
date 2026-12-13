@@ -30,7 +30,7 @@ function harness(name, { respond, loggedIn = true, selected = goods, stack = [] 
     '../../utils/quantity': require('../utils/quantity'),
     '../../utils/address-parser': require('../utils/address-parser'),
     '../../utils/request': async (options) => { calls.push(plain(options)); return respond ? respond(options) : undefined },
-    '../../utils/cart': { selected: () => selected, directItems: () => selected, clearDirectCheckout() {}, clearSelected: () => { cleared++ } },
+    '../../utils/cart': { selected: () => selected, directItems: () => selected, clearDirectCheckout() {}, removeMany: () => { cleared++ } },
     '../../utils/session': { getToken: () => loggedIn ? 'test-session' : '' },
     '../../utils/wechat-address': { choose: async () => { throw new Error('请显式配置地址导入测试') } },
     '../../utils/catalog': { refresh: async (rows) => rows },

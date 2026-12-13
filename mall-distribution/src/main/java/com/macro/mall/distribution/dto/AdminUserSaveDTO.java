@@ -11,9 +11,12 @@ import java.util.List;
 @Data
 public class AdminUserSaveDTO {
 
+    public interface Create {}
+
     private Long id;
 
-    @Pattern(regexp = "^[A-Za-z][A-Za-z0-9_]{3,31}$", message = "后台账号需为4至32位，必须以英文字母开头且仅支持字母、数字和下划线")
+    @jakarta.validation.constraints.NotBlank(groups = Create.class, message = "请输入后台账号")
+    @Pattern(groups = Create.class, regexp = "^[A-Za-z][A-Za-z0-9_]{3,31}$", message = "后台账号需为4至32位，必须以英文字母开头且仅支持字母、数字和下划线")
     private String username;
 
     @ToString.Exclude

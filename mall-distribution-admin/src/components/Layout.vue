@@ -151,7 +151,11 @@ import {
   canAccessSettings,
   isSettingsContext,
   normalizeSettingsPath,
-  settingsAwareMenuPath,
+  settingsMenuPath,
+  settingsGroupsFor,
+  settingsCategoryPath,
+  settingsGroupFor,
+  settingsEntriesFor,
   withoutSettingsEditors,
 } from '@/utils/settingsCatalog'
 
@@ -268,7 +272,7 @@ const businessMenus = [
       { title: '消息运营', path: '/tenant/message-operations', permission: 'config:shop' },
     ],
   },
-  { key: 'settings', title: '设置中心', icon: 'Setting', path: '/settings' },
+  { key: 'settings', title: '设置中心', icon: 'Setting', items: [] },
   {
     key: 'risk', title: '风控与审计', icon: 'DataAnalysis', items: [
       { title: '会员资金与订单全景', path: '/audit/person-profile', permission: 'finance:read' },
@@ -457,7 +461,7 @@ onBeforeUnmount(() => {
 
 // 当前激活的菜单
 const activeMenu = computed(() => {
-  const settingsAwarePath = settingsAwareMenuPath(route.path, store.userInfo?.merchantId)
+  const settingsAwarePath = settingsMenuPath(route, store)
   if (settingsAwarePath !== route.path) return settingsAwarePath
   if (route.path.startsWith('/members/detail/')) return '/members/list'
   if (route.path.startsWith('/account/detail/')) return '/account/list'
@@ -467,10 +471,14 @@ const activeMenu = computed(() => {
 
 // 面包屑
 const breadcrumbs = computed(() => {
-  if (showSettingsShell.value) return [
-    { path: '/settings', title: '设置中心' },
-    ...(normalizeSettingsPath(route.path) !== '/settings' ? [{ path: route.path, title: route.meta.title || '配置' }] : []),
-  ]
+  if (showSettingsShell.value) {
+    const group = settingsGroupsFor(store).find(item => item.key === settingsGroupFor(route, settingsEntriesFor(store)))
+    return [
+      { path: '/settings', title: '设置中心' },
+      ...(group ? [{ path: settingsCategoryPath(group.key), title: group.title }] : []),
+      ...(normalizeSettingsPath(route.path) !== '/settings' ? [{ path: route.path, title: route.meta.title || '配置' }] : []),
+    ]
+  }
   for (const menu of visibleBusinessMenus.value) {
     const item = menu.items?.find((entry) => entry.path === activeMenu.value)
     if (item) {
@@ -496,9 +504,11 @@ const hasMenuPermission = (item) => {
   return modeMenuAllowed(item.path, store.businessMode, store.businessModeReady) && (!item.permission || store.hasPermission(item.permission))
 }
 const visibleBusinessMenus = computed(() => businessMenus
-  .filter((menu) => menu.path !== '/settings' || canAccessSettings(store))
-  .map((menu) => menu.items
-    ? { ...menu, items: withoutSettingsEditors(menu.items).filter(hasMenuPermission) }
+  .filter((menu) => menu.key !== 'settings' || canAccessSettings(store))
+  .map((menu) => menu.key === 'settings'
+    ? { ...menu, items: settingsGroupsFor(store).map(group => ({ title: group.title, path: settingsCategoryPath(group.key) })) }
+    : menu.items
+    ? { ...menu, items: withoutSettingsEditors(menu.items, store.userInfo?.merchantId).filter(hasMenuPermission) }
     : (store.userInfo?.merchantId && menu.path === '/dashboard'
       ? { ...menu, title: '商户工作台', path: MERCHANT_HOME_PATH }
       : menu))

@@ -29,3 +29,20 @@ test('login binds verified submitted code despite newer guest invitation conflic
 test('late response cannot clear another account invitation',async()=>{
   let resolve;const h=harness(()=>new Promise(r=>resolve=r));const pending=h.bind();h.setToken('member-b');resolve('BOUND');await pending;assert.equal(h.cleared(),0)
 })
+
+
+test('已有上级或邀请关闭的响应只清理待处理来源，不新增改绑或资格请求',async()=>{
+  for(const result of ['ALREADY_BOUND','DISABLED','SELF']) {
+    const calls=[],h=harness(async o=>{calls.push(o);return result})
+    await h.bind();await h.bind()
+    assert.equal(calls.length,1);assert.equal(calls[0].url,'/shop/invite/bind');assert.equal(h.cleared(),1)
+  }
+})
+test('已登录打开分享的重复触发只提交一次，失败后仍可重试且未伪造绑定',async()=>{
+  let reject,calls=0
+  const h=harness(()=>{calls++;return new Promise((_,no)=>reject=no)})
+  const first=h.bind(),second=h.bind();assert.equal(calls,1)
+  reject(Error('offline'));await Promise.all([first,second]);assert.equal(h.cleared(),0)
+  const retry=h.bind();assert.equal(calls,2);reject(Error('offline'));await retry
+  assert.equal(h.cleared(),0)
+})

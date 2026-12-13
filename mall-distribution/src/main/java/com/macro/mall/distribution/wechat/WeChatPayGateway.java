@@ -12,6 +12,8 @@ public interface WeChatPayGateway {
 
     RefundResult refund(RefundCommand command);
 
+    default RefundResult queryRefund(String refundNo) { throw new UnsupportedOperationException("Refund query not supported"); }
+
     RefundNotification parseRefundNotification(NotificationRequest request);
 
     record PrepayCommand(String paymentNo, int totalFen, String description, String openId) {

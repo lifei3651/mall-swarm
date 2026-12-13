@@ -96,6 +96,8 @@ public class ShopAfterSaleServiceImpl implements ShopAfterSaleService {
     @Autowired(required = false)
     private DmsMerchantDao merchantDao;
     @Autowired
+    private com.macro.mall.distribution.service.DistributionAuditService refundAuditService;
+    @Autowired
     private WeChatShippingInfoService weChatShippingInfoService;
 
     @Value("${shop.payment.simulation-enabled:false}")
@@ -389,11 +391,16 @@ public class ShopAfterSaleServiceImpl implements ShopAfterSaleService {
         DmsShopOrder order = orderDao.selectByIdForUpdate(orderId);
         if (order == null) Asserts.fail("订单不存在");
         assertTenantAccess(order.getTenantId());
-        if (Integer.valueOf(0).equals(order.getStatus()) || Integer.valueOf(4).equals(order.getStatus())) {
-            Asserts.fail("当前订单状态不能退款");
+        // Payment receipt and remaining liability are authoritative, not fulfilment status or the customer window.
+        BigDecimal remainingPaidAmount = remainingConfirmedPayment(order);
+        DmsShopAfterSale open = afterSaleDao.selectOpenByOrderId(orderId);
+        if (open != null) {
+            Asserts.fail(Integer.valueOf(6).equals(open.getStatus())
+                    ? "该订单退款处理中，请核对原售后单，不得重复发起退款"
+                    : "该订单已有处理中售后，请先处理后再后台退款");
         }
-        if (afterSaleDao.selectOpenByOrderId(orderId) != null) {
-            Asserts.fail("该订单已有处理中售后，请先处理后再后台退款");
+        if (dto == null || dto.getReason() == null || dto.getReason().isBlank() || dto.getReason().trim().length() > 200) {
+            Asserts.fail("请填写200字以内的人工退款原因");
         }
         if (dto == null || dto.getItems() == null || dto.getItems().isEmpty()) {
             Asserts.fail("请选择本次退款涉及的商品和盒数");
@@ -515,9 +522,13 @@ public class ShopAfterSaleServiceImpl implements ShopAfterSaleService {
             freightRefund = nullToZero(order.getFreightAmount()).subtract(refundedFreight).max(BigDecimal.ZERO);
         }
         afterSale.setFreightRefundAmount(freightRefund);
-        afterSale.setRefundAmount(productRefund.add(freightRefund));
+        BigDecimal requestedRefund = productRefund.add(freightRefund);
+        if (requestedRefund.compareTo(BigDecimal.ZERO) <= 0 || requestedRefund.compareTo(remainingPaidAmount) > 0) {
+            Asserts.fail("退款金额必须大于0且不得超过已确认支付的剩余可退金额：" + remainingPaidAmount);
+        }
+        afterSale.setRefundAmount(requestedRefund);
         afterSale.setRefundQuantity(refundQuantity);
-        afterSale.setReason(dto.getReason() == null || dto.getReason().isBlank() ? "后台超期退款" : dto.getReason().trim());
+        afterSale.setReason(dto.getReason() == null || dto.getReason().isBlank() ? "后台人工退款" : dto.getReason().trim());
         afterSale.setStatus(0);
         populateReturnAddress(afterSale, order, refundItems);
         if (afterSaleDao.insert(afterSale) != 1) Asserts.fail("订单不属于当前租户");
@@ -526,12 +537,16 @@ public class ShopAfterSaleServiceImpl implements ShopAfterSaleService {
 
         ShopAfterSaleAuditDTO audit = new ShopAfterSaleAuditDTO();
         audit.setStatus(1);
-        audit.setAuditRemark("后台超期退款：" + ("AMOUNT".equals(mode) ? "按金额" : "按盒数比例"));
+        audit.setAuditRemark("后台人工退款：" + ("AMOUNT".equals(mode) ? "按金额" : "按盒数比例"));
         DmsAdminUser actor = AdminContext.get();
         audit.setAuditUserId(actor == null ? dto.getOperatorId() : actor.getId());
         audit.setAuditUserName(actor == null ? dto.getOperatorName()
                 : (actor.getNickname() == null || actor.getNickname().isBlank() ? actor.getUsername() : actor.getNickname()));
-        return audit(afterSale.getId(), audit);
+        DmsShopAfterSale result = audit(afterSale.getId(), audit);
+        operationLogService.log("SHOP_AFTER_SALE", "PLATFORM_MANUAL_REFUND", "SHOP_AFTER_SALE", String.valueOf(afterSale.getId()),
+                "orderStatus=" + order.getStatus(), "refundAmount=" + requestedRefund + ",quantity=" + refundQuantity,
+                dto.getReason().trim());
+        return result;
     }
 
     @Override
@@ -755,7 +770,7 @@ public class ShopAfterSaleServiceImpl implements ShopAfterSaleService {
         }
         if (Integer.valueOf(6).equals(afterSale.getStatus())) {
             if (!requiresExternalRefund(order, afterSale)) Asserts.fail("当前退款状态不需要调用外部支付渠道");
-            scheduleExternalRefund(afterSale.getId());
+            scheduleExternalRefund(afterSale.getId(), false);
             return hydrate(afterSale);
         }
         if ((!Integer.valueOf(2).equals(afterSale.getApplyType()) && !Integer.valueOf(3).equals(afterSale.getApplyType()))
@@ -938,6 +953,41 @@ public class ShopAfterSaleServiceImpl implements ShopAfterSaleService {
                 ? actor.getUsername() : actor.getNickname());
     }
 
+    private BigDecimal remainingConfirmedPayment(DmsShopOrder order) {
+        if (order.getPayTime() == null || order.getPayAmount() == null || order.getPayAmount().compareTo(BigDecimal.ZERO) <= 0) {
+            Asserts.fail("订单没有已确认的成功支付记录，请先核对支付状态");
+        }
+        if (order.getLateRefundFlag() != null && order.getLateRefundFlag() > 0) {
+            Asserts.fail("该订单已进入迟到支付原路退款，请先核对原退款，不得另行退款");
+        }
+        if (order.getPayType() == null || !java.util.Set.of("WECHAT", "ALIPAY", "BALANCE").contains(order.getPayType().toUpperCase(java.util.Locale.ROOT))) {
+            Asserts.fail("历史支付渠道未确认，不能发起人工退款");
+        }
+        Map<String, BigDecimal> completed = new LinkedHashMap<>();
+        List<com.macro.mall.distribution.entity.DmsFinanceRefund> ledger = refundAuditService.getRefundsByOrderId(order.getId());
+        if (ledger == null) Asserts.fail("退款流水读取失败，请核查后再处理");
+        for (var refund : ledger) mergeConfirmedRefund(completed, refund.getRefundNo(), refund.getRefundAmount());
+        List<DmsShopAfterSale> history = afterSaleDao.selectByOrderId(order.getId());
+        if (history == null) Asserts.fail("售后记录读取失败，请核查后再处理");
+        for (var sale : history) {
+            if (Integer.valueOf(1).equals(sale.getStatus()) && !Integer.valueOf(3).equals(sale.getApplyType())) {
+                mergeConfirmedRefund(completed, sale.getAfterSaleNo(), sale.getRefundAmount());
+            }
+        }
+        BigDecimal refunded = completed.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal remaining = order.getPayAmount().subtract(refunded);
+        if (remaining.compareTo(BigDecimal.ZERO) <= 0) Asserts.fail("订单已无剩余已支付金额可退");
+        return remaining;
+    }
+
+    private void mergeConfirmedRefund(Map<String, BigDecimal> completed, String no, BigDecimal amount) {
+        if (no == null || no.isBlank() || amount == null || amount.compareTo(BigDecimal.ZERO) < 0) {
+            Asserts.fail("历史退款凭据不完整，请核查后再处理");
+        }
+        BigDecimal previous = completed.putIfAbsent(no, amount);
+        if (previous != null && previous.compareTo(amount) != 0) Asserts.fail("历史退款账务金额不一致，请核查后再处理");
+    }
+
     private void validateRefundHistory(Long orderId) {
         if (afterSaleItemDao.countInvalidReservedItemsByOrderId(orderId) != 0) {
             Asserts.fail("历史售后数量或商品归属异常，请联系平台核查，禁止继续退款");
@@ -971,7 +1021,7 @@ public class ShopAfterSaleServiceImpl implements ShopAfterSaleService {
         int refundedQuantity = afterSaleItemDao.sumCompletedQuantityByOrderId(order.getId());
         ShopQuantityChecks.remaining(originalQuantity, refundedQuantity);
         if (refundedQuantity >= originalQuantity) {
-            if (orderDao.closeAfterSale(order.getId()) != 1) {
+            if (!Integer.valueOf(4).equals(order.getStatus()) && orderDao.closeAfterSale(order.getId()) != 1) {
                 Asserts.fail("订单关闭状态保存失败，请刷新后重试");
             }
             if (order.getCouponClaimId() != null) couponService.releaseFullyRefunded(order);
@@ -1015,16 +1065,20 @@ public class ShopAfterSaleServiceImpl implements ShopAfterSaleService {
                 && afterSale.getRefundAmount().compareTo(BigDecimal.ZERO) > 0;
     }
 
-    private void scheduleExternalRefund(Long afterSaleId) {
+    private void scheduleExternalRefund(Long afterSaleId) { scheduleExternalRefund(afterSaleId, true); }
+
+    private void scheduleExternalRefund(Long afterSaleId, boolean firstSubmission) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    externalRefundCoordinator.process(afterSaleId);
+                    if (firstSubmission) externalRefundCoordinator.submitNewRefund(afterSaleId);
+                    else externalRefundCoordinator.process(afterSaleId);
                 }
             });
         } else {
-            externalRefundCoordinator.process(afterSaleId);
+            if (firstSubmission) externalRefundCoordinator.submitNewRefund(afterSaleId);
+            else externalRefundCoordinator.process(afterSaleId);
         }
     }
 

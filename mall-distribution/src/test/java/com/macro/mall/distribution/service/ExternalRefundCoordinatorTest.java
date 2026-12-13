@@ -36,6 +36,28 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.times;
 
 class ExternalRefundCoordinatorTest {
+    private static WeChatPayService wechat() { var m = mock(WeChatPayService.class); when(m.queryRefund(any(), any(), any(), any())).thenReturn(WeChatPayService.RefundState.NOT_FOUND); return m; }
+    private static AlipayService alipay() { var m = mock(AlipayService.class); when(m.queryRefund(any(), any(), any())).thenReturn(WeChatPayService.RefundState.NOT_FOUND); return m; }
+
+    @Test void recoveryDoesNotSubmitAgainWhenProviderIsProcessingOrUncertain() {
+        for (var state : List.of(WeChatPayService.RefundState.PROCESSING, WeChatPayService.RefundState.UNKNOWN, WeChatPayService.RefundState.FAILED)) {
+            var sales=mock(DmsShopAfterSaleDao.class);var orders=mock(DmsShopOrderDao.class);var wx=wechat();
+            when(sales.selectById(1L)).thenReturn(pendingSale());when(orders.selectById(2L)).thenReturn(wechatOrder());when(wx.isConfigured()).thenReturn(true);
+            when(wx.queryRefund(any(),any(),any(),any())).thenReturn(state);
+            var coordinator=new ExternalRefundCoordinator(sales,validSaleItems(),orders,mock(DmsShopOrderItemDao.class),mock(DmsShopOrderShipmentDao.class),mock(DmsAgentDao.class),mock(AgentService.class),mock(RefundInventoryRestockService.class),mock(DmsShopTradeDao.class),alipay(),wx,accounting(),mock(PlatformTransactionManager.class));
+            if(state==WeChatPayService.RefundState.PROCESSING)assertDoesNotThrow(()->coordinator.process(1L));else assertThrows(ApiException.class,()->coordinator.process(1L));
+            verify(wx,never()).requestRefund(any(),any(),any(),any(),any());verify(sales,never()).markRefundCompleted(any());
+        }
+    }
+    @Test void channelConfirmedRefundOnAlreadyClosedOrderCompletesAccountingWithoutReclosing() {
+        var sales=mock(DmsShopAfterSaleDao.class);var lines=validSaleItems();var orders=mock(DmsShopOrderDao.class);var orderLines=mock(DmsShopOrderItemDao.class);
+        var sale=pendingSale();var order=wechatOrder();order.setStatus(4);var wx=wechat();var ledger=accounting();var manager=mock(PlatformTransactionManager.class);
+        when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));when(sales.selectById(1L)).thenReturn(sale);when(sales.selectByIdForUpdate(1L)).thenReturn(sale);when(sales.markRefundCompleted(1L)).thenReturn(1);
+        when(orders.selectById(2L)).thenReturn(order);when(orders.selectByIdForUpdate(2L)).thenReturn(order);when(orderLines.selectByOrderId(2L)).thenReturn(List.of(orderItem(1)));when(lines.sumCompletedQuantityByOrderId(2L)).thenReturn(1);
+        when(wx.isConfigured()).thenReturn(true);when(wx.queryRefund(any(),any(),any(),any())).thenReturn(WeChatPayService.RefundState.COMPLETED);
+        new ExternalRefundCoordinator(sales,lines,orders,orderLines,mock(DmsShopOrderShipmentDao.class),mock(DmsAgentDao.class),mock(AgentService.class),mock(RefundInventoryRestockService.class),mock(DmsShopTradeDao.class),alipay(),wx,ledger,manager).process(1L);
+        verify(ledger).complete(sale,order);verify(orders,never()).closeAfterSale(any());verify(wx,never()).requestRefund(any(),any(),any(),any(),any());
+    }
     private static RefundCompletionAccountingService accounting() {
         return mock(RefundCompletionAccountingService.class);
     }
@@ -58,8 +80,8 @@ class ExternalRefundCoordinatorTest {
             when(sales.selectById(1L)).thenReturn(pendingSale());
             when(orders.selectById(2L)).thenReturn(order);
             when(items.countInvalidReservedItemsByOrderId(2L)).thenReturn(1);
-            AlipayService alipay = mock(AlipayService.class);
-            WeChatPayService wechat = mock(WeChatPayService.class);
+            AlipayService alipay = alipay();
+            WeChatPayService wechat = wechat();
             var coordinator = new ExternalRefundCoordinator(sales, items, orders,
                     mock(DmsShopOrderItemDao.class), mock(DmsShopOrderShipmentDao.class),
                     mock(DmsAgentDao.class), mock(AgentService.class), mock(RefundInventoryRestockService.class),
@@ -76,14 +98,14 @@ class ExternalRefundCoordinatorTest {
         DmsShopAfterSale completed = pendingSale();
         completed.setStatus(1);
         when(saleDao.selectById(1L)).thenReturn(completed);
-        AlipayService alipay = mock(AlipayService.class);
+        AlipayService alipay = alipay();
 
         assertDoesNotThrow(() -> new ExternalRefundCoordinator(saleDao,
                 validSaleItems(), mock(DmsShopOrderDao.class),
                 mock(DmsShopOrderItemDao.class), mock(DmsShopOrderShipmentDao.class),
                 mock(DmsAgentDao.class), mock(AgentService.class),
                 mock(RefundInventoryRestockService.class),
-                mock(DmsShopTradeDao.class), alipay, mock(WeChatPayService.class),
+                mock(DmsShopTradeDao.class), alipay, wechat(),
                 accounting(),
                 mock(PlatformTransactionManager.class)).process(1L));
 
@@ -100,7 +122,7 @@ class ExternalRefundCoordinatorTest {
         AgentService agentService = mock(AgentService.class);
         RefundInventoryRestockService inventoryRestockService = mock(RefundInventoryRestockService.class);
         RefundCompletionAccountingService completionAccounting = mock(RefundCompletionAccountingService.class);
-        AlipayService alipay = mock(AlipayService.class);
+        AlipayService alipay = alipay();
         PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
         when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         DmsShopAfterSale sale = pendingSale();
@@ -120,7 +142,7 @@ class ExternalRefundCoordinatorTest {
         new ExternalRefundCoordinator(saleDao, saleItemDao, orderDao, orderItemDao,
                 mock(DmsShopOrderShipmentDao.class), agentDao, agentService,
                 inventoryRestockService,
-                mock(DmsShopTradeDao.class), alipay, mock(WeChatPayService.class), completionAccounting, manager).process(1L);
+                mock(DmsShopTradeDao.class), alipay, wechat(), completionAccounting, manager).process(1L);
 
         verify(completionAccounting).complete(sale, groupedChild);
         verify(saleDao).markRefundCompleted(1L);
@@ -144,7 +166,7 @@ class ExternalRefundCoordinatorTest {
         AgentService agentService = mock(AgentService.class);
         RefundInventoryRestockService inventoryRestockService = mock(RefundInventoryRestockService.class);
         RefundCompletionAccountingService completionAccounting = mock(RefundCompletionAccountingService.class);
-        AlipayService alipay = mock(AlipayService.class);
+        AlipayService alipay = alipay();
         PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
         when(saleDao.selectById(1L)).thenReturn(pendingSale());
         when(orderDao.selectById(2L)).thenReturn(alipayOrder());
@@ -155,7 +177,7 @@ class ExternalRefundCoordinatorTest {
                 () -> new ExternalRefundCoordinator(saleDao, saleItemDao, orderDao, orderItemDao,
                         mock(DmsShopOrderShipmentDao.class), agentDao, agentService,
                         inventoryRestockService,
-                        mock(DmsShopTradeDao.class), alipay, mock(WeChatPayService.class), completionAccounting, manager).process(1L));
+                        mock(DmsShopTradeDao.class), alipay, wechat(), completionAccounting, manager).process(1L));
 
         verify(saleDao, never()).markRefundCompleted(1L);
         verifyNoInteractions(completionAccounting);
@@ -169,7 +191,7 @@ class ExternalRefundCoordinatorTest {
         DmsShopOrderDao orderDao = mock(DmsShopOrderDao.class);
         DmsShopOrderItemDao orderItemDao = mock(DmsShopOrderItemDao.class);
         DmsShopOrderShipmentDao shipmentDao = mock(DmsShopOrderShipmentDao.class);
-        AlipayService alipay = mock(AlipayService.class);
+        AlipayService alipay = alipay();
         PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
         when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         DmsShopAfterSale sale = pendingSale();
@@ -194,7 +216,7 @@ class ExternalRefundCoordinatorTest {
         new ExternalRefundCoordinator(saleDao, saleItemDao, orderDao, orderItemDao,
                 shipmentDao, mock(DmsAgentDao.class), mock(AgentService.class),
                 mock(RefundInventoryRestockService.class),
-                mock(DmsShopTradeDao.class), alipay, mock(WeChatPayService.class), accounting(), manager).process(1L);
+                mock(DmsShopTradeDao.class), alipay, wechat(), accounting(), manager).process(1L);
 
         verify(orderDao).ship(2L, "顺丰速运", "SF-PARTIAL-001");
         verify(orderDao, never()).closeAfterSale(2L);
@@ -207,7 +229,7 @@ class ExternalRefundCoordinatorTest {
         DmsShopOrderDao orderDao = mock(DmsShopOrderDao.class);
         DmsShopOrderItemDao orderItemDao = mock(DmsShopOrderItemDao.class);
         RefundInventoryRestockService inventoryRestockService = mock(RefundInventoryRestockService.class);
-        AlipayService alipay = mock(AlipayService.class);
+        AlipayService alipay = alipay();
         PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
         TransactionStatus transaction = mock(TransactionStatus.class);
         when(manager.getTransaction(any())).thenReturn(transaction);
@@ -224,7 +246,7 @@ class ExternalRefundCoordinatorTest {
                         mock(DmsShopOrderShipmentDao.class), mock(DmsAgentDao.class),
                         mock(AgentService.class), inventoryRestockService,
                         mock(DmsShopTradeDao.class), alipay,
-                        mock(WeChatPayService.class), accounting(), manager).process(1L));
+                        wechat(), accounting(), manager).process(1L));
 
         verify(manager).rollback(transaction);
         verify(orderDao, never()).closeAfterSale(2L);
@@ -239,7 +261,7 @@ class ExternalRefundCoordinatorTest {
         DmsShopOrderItemDao orderItemDao = mock(DmsShopOrderItemDao.class);
         RefundCompletionAccountingService completionAccounting = mock(RefundCompletionAccountingService.class);
         RefundInventoryRestockService inventoryRestockService = mock(RefundInventoryRestockService.class);
-        AlipayService alipay = mock(AlipayService.class);
+        AlipayService alipay = alipay();
         PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
         TransactionStatus transaction = mock(TransactionStatus.class);
         when(manager.getTransaction(any())).thenReturn(transaction);
@@ -259,7 +281,7 @@ class ExternalRefundCoordinatorTest {
                 () -> new ExternalRefundCoordinator(saleDao, saleItemDao, orderDao, orderItemDao,
                         mock(DmsShopOrderShipmentDao.class), mock(DmsAgentDao.class),
                         mock(AgentService.class), inventoryRestockService,
-                        mock(DmsShopTradeDao.class), alipay, mock(WeChatPayService.class),
+                        mock(DmsShopTradeDao.class), alipay, wechat(),
                         completionAccounting, manager).process(1L));
 
         verify(saleDao).markRefundCompleted(1L);
@@ -277,7 +299,7 @@ class ExternalRefundCoordinatorTest {
         DmsShopOrderDao orderDao = mock(DmsShopOrderDao.class);
         DmsShopOrderItemDao orderItemDao = mock(DmsShopOrderItemDao.class);
         RefundInventoryRestockService inventoryRestockService = mock(RefundInventoryRestockService.class);
-        AlipayService alipay = mock(AlipayService.class);
+        AlipayService alipay = alipay();
         PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
         TransactionStatus transaction = mock(TransactionStatus.class);
         when(manager.getTransaction(any())).thenReturn(transaction);
@@ -297,7 +319,7 @@ class ExternalRefundCoordinatorTest {
                 () -> new ExternalRefundCoordinator(saleDao, saleItemDao, orderDao, orderItemDao,
                         mock(DmsShopOrderShipmentDao.class), mock(DmsAgentDao.class),
                         mock(AgentService.class), inventoryRestockService,
-                        mock(DmsShopTradeDao.class), alipay, mock(WeChatPayService.class), accounting(), manager).process(1L));
+                        mock(DmsShopTradeDao.class), alipay, wechat(), accounting(), manager).process(1L));
 
         verify(saleDao).markRefundCompleted(1L);
         verify(inventoryRestockService).restoreAfterRefundCompleted(sale, order);
@@ -309,7 +331,7 @@ class ExternalRefundCoordinatorTest {
     void wechatProcessingRefundWaitsForSignedCallback() {
         DmsShopAfterSaleDao saleDao = mock(DmsShopAfterSaleDao.class);
         DmsShopOrderDao orderDao = mock(DmsShopOrderDao.class);
-        WeChatPayService wechat = mock(WeChatPayService.class);
+        WeChatPayService wechat = wechat();
         RefundCompletionAccountingService completionAccounting = mock(RefundCompletionAccountingService.class);
         DmsShopAfterSale sale = pendingSale();
         DmsShopOrder order = wechatOrder();
@@ -324,7 +346,7 @@ class ExternalRefundCoordinatorTest {
                 mock(DmsShopOrderItemDao.class), mock(DmsShopOrderShipmentDao.class),
                 mock(DmsAgentDao.class), mock(AgentService.class), mock(RefundInventoryRestockService.class),
                 mock(DmsShopTradeDao.class),
-                mock(AlipayService.class), wechat, completionAccounting, mock(PlatformTransactionManager.class)).process(1L);
+                alipay(), wechat, completionAccounting, mock(PlatformTransactionManager.class)).process(1L);
 
         verify(saleDao, never()).markRefundCompleted(1L);
         verifyNoInteractions(completionAccounting);
@@ -338,7 +360,7 @@ class ExternalRefundCoordinatorTest {
         DmsShopOrderItemDao orderItemDao = mock(DmsShopOrderItemDao.class);
         RefundInventoryRestockService restock = mock(RefundInventoryRestockService.class);
         RefundCompletionAccountingService completionAccounting = mock(RefundCompletionAccountingService.class);
-        WeChatPayService wechat = mock(WeChatPayService.class);
+        WeChatPayService wechat = wechat();
         PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
         when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         DmsShopAfterSale sale = pendingSale();
@@ -359,7 +381,7 @@ class ExternalRefundCoordinatorTest {
         ExternalRefundCoordinator coordinator = new ExternalRefundCoordinator(saleDao, saleItemDao,
                 orderDao, orderItemDao, mock(DmsShopOrderShipmentDao.class), mock(DmsAgentDao.class),
                 mock(AgentService.class), restock, mock(DmsShopTradeDao.class),
-                mock(AlipayService.class), wechat, completionAccounting, manager);
+                alipay(), wechat, completionAccounting, manager);
 
         coordinator.process(1L);
         verifyNoInteractions(completionAccounting, restock);
@@ -397,7 +419,7 @@ class ExternalRefundCoordinatorTest {
         new ExternalRefundCoordinator(saleDao, saleItemDao, orderDao, orderItemDao,
                 mock(DmsShopOrderShipmentDao.class), mock(DmsAgentDao.class), mock(AgentService.class),
                 inventoryRestockService,
-                mock(DmsShopTradeDao.class), mock(AlipayService.class), mock(WeChatPayService.class), completionAccounting, manager)
+                mock(DmsShopTradeDao.class), alipay(), wechat(), completionAccounting, manager)
                 .completeWechatRefund(new WeChatPayGateway.RefundNotification(
                         "SUCCESS", "ORDER-2", "AS-1", 9900L, 9900L, null));
 
@@ -425,7 +447,7 @@ class ExternalRefundCoordinatorTest {
                 mock(DmsShopOrderItemDao.class), mock(DmsShopOrderShipmentDao.class),
                 mock(DmsAgentDao.class), mock(AgentService.class), inventoryRestockService,
                 mock(DmsShopTradeDao.class),
-                mock(AlipayService.class), mock(WeChatPayService.class), completionAccounting, manager)
+                alipay(), wechat(), completionAccounting, manager)
                 .completeWechatRefund(new WeChatPayGateway.RefundNotification(
                         "SUCCESS", "ORDER-2", "AS-1", 9900L, 9900L, "CNY"));
 
@@ -506,7 +528,7 @@ class ExternalRefundCoordinatorTest {
         ExternalRefundCoordinator coordinator = new ExternalRefundCoordinator(saleDao, saleItemDao,
                 orderDao, itemDao, shipmentDao, mock(DmsAgentDao.class), mock(AgentService.class),
                 mock(RefundInventoryRestockService.class), mock(DmsShopTradeDao.class),
-                mock(AlipayService.class), mock(WeChatPayService.class), accounting(), manager);
+                alipay(), wechat(), accounting(), manager);
         ReflectionTestUtils.setField(coordinator, "weChatShippingInfoService", shipping);
         return new PartialWechatRefund(coordinator, saleDao, orderDao, manager, shipping, sale, order,
                 new WeChatPayGateway.RefundNotification("SUCCESS", "ORDER-2", "AS-1", 9900L, 9900L, "CNY"));

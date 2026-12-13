@@ -45,7 +45,7 @@ const methods = {
     this._verifiedInviteCode = ''
     this._inviteSequence = (this._inviteSequence || 0) + 1
     feedback.update(this, { ...data, inviteCode: state.selected?.code || '', inviteFromLink: state.selected?.source === 'link',
-      inviteExpanded: !!state.selected || !!state.candidate, inviteReady: !state.selected && !state.expired && !state.invalid, inviteConflict: !!state.candidate,
+      inviteExpanded: !!state.candidate || !!state.expired || !!state.invalid, inviteReady: !state.selected && !state.expired && !state.invalid, inviteConflict: !!state.candidate,
       inviteError: state.invalid ? '收到的邀请格式不正确，请重新打开分享或填写邀请码'
         : state.expired ? '先前邀请已过期，请重新打开分享或填写邀请码' : '' })
     if (state.selected) return this.checkInvitation()
@@ -56,13 +56,13 @@ const methods = {
     const value = String(event.detail.value || '').trim().toUpperCase().slice(0, 8)
     this._inviteSequence = (this._inviteSequence || 0) + 1
     this._verifiedInviteCode = ''
-    feedback.update(this, { inviteCode: value, inviteReady: false, inviteBusy: false, inviterName: '', inviteError: '' })
+    feedback.update(this, { inviteExpanded: true, inviteCode: value, inviteReady: false, inviteBusy: false, inviterName: '', inviteError: '' })
   },
   async checkInvitation() {
     if (this.data.invitationEnabled === false) return
     if (this._inactive || this.data.submitting) return
     const code = invite.normalizeInviteCode(this.data.inviteCode)
-    if (!code) { feedback.update(this, { inviteReady: false, inviteError: '请输入8位字母或数字邀请码' }); return }
+    if (!code) { feedback.update(this, { inviteExpanded: true, inviteReady: false, inviteError: '请输入8位字母或数字邀请码' }); return }
     const sequence = this._inviteSequence = (this._inviteSequence || 0) + 1
     const stateKey = fingerprint(), candidate = invite.getState().candidate
     this._verifiedInviteCode = ''
@@ -82,9 +82,9 @@ const methods = {
         this._inviteFingerprint = fingerprint()
       }
       this._verifiedInviteCode = candidate || !name ? '' : code
-      feedback.update(this, { inviterName: name, inviteError: failure, candidateName, candidateValid, inviteConflict: !!candidate, inviteReady: !candidate && !!name })
+      feedback.update(this, { inviteExpanded: !!failure || !!candidate, inviterName: name, inviteError: failure, candidateName, candidateValid, inviteConflict: !!candidate, inviteReady: !candidate && !!name })
     } catch (error) {
-      if (!this._inactive && sequence === this._inviteSequence) feedback.update(this, { inviteReady: false, inviteError: error.message || '邀请人核对失败，请重试' })
+      if (!this._inactive && sequence === this._inviteSequence) feedback.update(this, { inviteExpanded: true, inviteReady: false, inviteError: error.message || '邀请人核对失败，请重试' })
     } finally {
       if (!this._inactive && sequence === this._inviteSequence) feedback.update(this, { inviteBusy: false })
     }
@@ -96,8 +96,13 @@ const methods = {
     invite.chooseCandidate(useNew)
     return this.syncInvitation(true)
   },
+  editInvitation() {
+    if (this.data.submitting || this.data.authorizingPhone || this.data.invitationEnabled === false) return
+    this.clearInvitation()
+    feedback.update(this, { inviteExpanded: true })
+  },
   clearInvitation() {
-    if (this.data.submitting) return
+    if (this.data.submitting || this.data.authorizingPhone) return
     invite.clearPendingInvite()
     this.syncInvitation(true)
   },
@@ -106,8 +111,13 @@ const methods = {
     const pending = invite.getState()
     if (!this.data.inviteCode && !this.data.inviteConflict && !pending.selected && !pending.invalid && !pending.expired) return true
     if (this._inviteFingerprint !== fingerprint()) { this.syncInvitation(true); return false }
-    if (this.data.inviteBusy || this.data.inviteConflict || !this.data.inviteReady) {
-      feedback.toast({ title: '请先核对邀请人；已有账号可清除失效邀请后登录', icon: 'none' })
+    if (this.data.inviteBusy) {
+      feedback.toast({ title: '正在核对分享来源，请稍候再登录', icon: 'none' })
+      return false
+    }
+    if (this.data.inviteConflict || !this.data.inviteReady) {
+      feedback.update(this, { inviteExpanded: true })
+      feedback.toast({ title: '请先处理邀请信息，或选择不使用本次邀请', icon: 'none' })
       return false
     }
     return true

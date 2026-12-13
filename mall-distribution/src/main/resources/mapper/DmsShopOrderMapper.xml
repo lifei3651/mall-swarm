@@ -436,7 +436,7 @@
         SET status = 4,
             close_time = CURRENT_TIMESTAMP,
             update_time = CURRENT_TIMESTAMP
-        WHERE id = #{id} AND status IN (1, 2, 3) AND COALESCE(tenant_id, 1) = #{tenantId}
+        WHERE id = #{id} AND (status IN (1, 2, 3) OR (status = 0 AND pay_time IS NOT NULL)) AND COALESCE(tenant_id, 1) = #{tenantId}
     </update>
 
     <select id="countValidPaidOrdersByUserIdScoped" resultType="int">
