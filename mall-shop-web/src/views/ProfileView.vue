@@ -246,7 +246,7 @@ onBeforeUnmount(() => {
 .profile-page { width:min(760px,calc(100% - 28px)); }
 .profile-content,.profile-actions { width:100%; }
 .profile-actions { padding-top:14px; }
-.identity-card { position:relative; overflow:hidden; padding:22px; color:#fff; border-radius:20px; box-shadow:0 14px 34px rgba(27,31,38,.18); }
+.identity-card { position:relative; overflow:hidden; padding:22px; color:#fff; border-radius:20px; box-shadow:var(--shop-card-shadow); }
 .identity-card::after { content:""; position:absolute; width:210px; height:210px; right:-80px; top:-100px; border:34px solid rgba(255,255,255,.09); border-radius:50%; }
 .rank-0 { background:linear-gradient(135deg,#64748b,#334155); }
 .rank-1 { background:linear-gradient(135deg,#b7793c,#71451f); }
@@ -281,7 +281,7 @@ onBeforeUnmount(() => {
 .order-hub-head a { display:inline-flex; align-items:center; color:var(--muted); font-size:13px; }
 .order-entry-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); margin-top:17px; }
 .order-entry { display:flex; flex-direction:column; align-items:center; gap:7px; min-width:0; color:var(--ink); font-size:12px; text-align:center; }
-.order-entry-icon { position:relative; display:inline-grid; place-items:center; color:#252b37; }
+.order-entry-icon { position:relative; display:inline-grid; place-items:center; color:var(--brand-primary); }
 .order-entry-icon em { position:absolute; top:-9px; right:-13px; display:grid; place-items:center; min-width:18px; height:18px; padding:0 4px; color:#fff; background:var(--brand-primary); border:2px solid #fff; border-radius:999px; font-size:9px; font-style:normal; font-weight:800; }
 .profile-menu { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:14px; }
 .profile-menu.without-team-performance { grid-template-columns:repeat(3,minmax(0,1fr)); }
@@ -289,7 +289,7 @@ onBeforeUnmount(() => {
 .tile-icon { width:48px; height:48px; display:grid; place-items:center; border-radius:14px; }
 .tile-label { font-size:13px; font-weight:600; color:var(--ink); }
 .tile-badge { position:absolute; top:8px; right:8px; padding:2px 6px; color:#c2410c; background:#fff2e8; border-radius:999px; font-size:9px; font-style:normal; }
-.wallet-icon { color:#be3552; background:#fff0f3; }
+.wallet-icon { color:var(--brand-primary); background:var(--brand-primary-soft); }
 .team-icon { color:#3867d6; background:#eef3ff; }
 .security-icon { color:#0f8a62; background:#eaf8f3; }
 .address-icon { color:#b26b13; background:#fff6e8; }
@@ -323,4 +323,11 @@ onBeforeUnmount(() => {
   .profile-actions { padding-top:10px; }
   .logout-button { min-height:42px; }
 }
+
+.profile-menu { gap: 1px; overflow: hidden; background: var(--line); border: 1px solid var(--line); border-radius: var(--shop-card-radius); box-shadow: var(--shop-card-shadow); }
+.profile-menu .menu-tile { gap: 6px; padding: 13px 4px; aspect-ratio: auto; border-radius: 0; background: var(--surface); box-shadow: none; }
+.menu-tile .tile-icon { width: 36px; height: 36px; border-radius: var(--shop-control-radius); }
+.tile-label { font-size: 12px; }
+.order-entry { min-height: 44px; }
+.identity-card, .order-hub { border-radius: var(--shop-card-radius); }
 </style>

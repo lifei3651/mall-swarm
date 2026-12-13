@@ -167,10 +167,7 @@ onBeforeUnmount(() => window.clearTimeout(errorTimer))
 
 <style scoped>
 .transfer-page { width:min(620px,calc(100% - 28px)); }
-.sub-page-head { display:grid; grid-template-columns:40px 1fr 40px; align-items:center; margin-bottom:14px; }
-.sub-page-head h2 { margin:0; text-align:center; font-size:19px; }
-.sub-page-head button { width:40px; height:40px; display:grid; place-items:center; padding:0; background:#fff; border:0; border-radius:50%; }
-.balance-summary { padding:20px 22px; color:#fff; background:linear-gradient(135deg,#e54b67,#a9183b); border-radius:17px; box-shadow:0 10px 24px rgba(169,24,59,.18); }
+.balance-summary { padding:20px 22px; color:#fff; background:var(--shop-feature-bg); border-radius:17px; box-shadow:0 10px 24px rgba(169,24,59,.18); }
 .balance-summary span { color:rgba(255,255,255,.8); font-size:13px; }
 .balance-summary strong { display:block; margin-top:8px; font-size:30px; }
 .identity-callout{display:block;margin-top:12px;padding:12px 14px;color:#075985;background:#eff9ff;border:1px solid #bae6fd;border-radius:12px;text-align:center;font-size:13px;font-weight:700}

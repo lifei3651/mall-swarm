@@ -2,11 +2,11 @@
   <div class="merchant-home">
     <section class="welcome-card">
       <div>
-        <span class="eyebrow">MERCHANT WORKSPACE</span>
+        <span class="eyebrow"><el-icon><OfficeBuilding /></el-icon>商户工作台</span>
         <h1>{{ merchantName }}</h1>
-        <p>这里仅显示本商户可以处理的商品、订单、售后和货款，不包含平台管理功能。</p>
+        <p>商品、订单、售后和货款仅限当前商户。</p>
       </div>
-      <el-tag type="success" effect="light" size="large">商家后台</el-tag>
+
     </section>
 
     <el-alert
@@ -22,12 +22,13 @@
       <div class="section-heading">
         <div>
           <h2>今日工作</h2>
-          <p>入口会随账号权限自动显示，不会出现无权操作的平台页面。</p>
+
         </div>
       </div>
-      <div class="action-grid">
+      <div v-for="section in actionSections" :key="section.name" :class="section.name">
         <button
-          v-for="item in quickActions"
+          v-for="item in section.items"
+          :data-target="item.path"
           :key="item.path"
           type="button"
           class="action-card"
@@ -48,15 +49,15 @@
       <div>
         <el-icon><Lock /></el-icon>
         <span>
-          <strong>数据范围已锁定</strong>
-          <small>商品、订单、售后与资金接口均按当前商户身份读取。</small>
+          <strong>商户数据隔离</strong>
+          <small>仅可查看当前商户的数据。</small>
         </span>
       </div>
       <div>
         <el-icon><Key /></el-icon>
         <span>
           <strong>权限按岗位分配</strong>
-          <small>未授权入口不会显示，直接输入平台地址也会返回本工作台。</small>
+          <small>需要更多操作权限时，请联系管理员。</small>
         </span>
       </div>
     </section>
@@ -137,6 +138,12 @@ const quickActions = computed(() => [
   },
 ].filter(Boolean))
 
+// 工作量与货款先展示，入口仍按 quickActions 中的权限过滤。
+const actionSections = computed(() => [
+  { name: 'task-grid', items: quickActions.value.filter(item => item.value !== null) },
+  { name: 'action-grid', items: quickActions.value.filter(item => item.value === null) },
+].filter(section => section.items.length))
+
 onMounted(async () => {
   const tasks = []
   if (store.hasPermission('shop:order')) {
@@ -157,5 +164,70 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.merchant-home{display:flex;flex-direction:column;gap:22px;max-width:1180px;margin:0 auto;padding:26px}.welcome-card{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:30px 32px;color:#fff;border-radius:20px;background:linear-gradient(135deg,#10264c 0%,#1859a6 68%,#2877ce 100%);box-shadow:0 16px 36px rgba(19,72,139,.2)}.eyebrow{font-size:12px;font-weight:700;letter-spacing:1.5px;color:#a9d3ff}.welcome-card h1{margin:8px 0 6px;font-size:28px}.welcome-card p{margin:0;color:#d8e9ff;line-height:1.7}.workspace-section,.scope-card{padding:24px;border:1px solid #e4eaf2;border-radius:18px;background:#fff;box-shadow:0 8px 24px rgba(28,52,84,.06)}.section-heading{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:18px}.section-heading h2{margin:0;color:#1e293b;font-size:20px}.section-heading p{margin:6px 0 0;color:#7b8799;font-size:14px}.action-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.action-card{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:14px;min-height:96px;padding:18px;text-align:left;border:1px solid #dfe7f1;border-radius:14px;background:#f9fbfe;cursor:pointer;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}.action-card:hover{transform:translateY(-2px);border-color:#79aef0;box-shadow:0 10px 24px rgba(32,91,162,.12)}.action-card:focus-visible{outline:3px solid rgba(64,158,255,.3);outline-offset:2px}.action-icon{display:grid;place-items:center;width:46px;height:46px;color:#1767ba;font-size:23px;border-radius:13px;background:#e8f2ff}.action-content{display:flex;flex-direction:column;gap:6px;min-width:0}.action-content strong{color:#25324b;font-size:16px}.action-content small{overflow:hidden;color:#7c8798;font-size:13px;text-overflow:ellipsis;white-space:nowrap}.action-value{color:#165faf;font-size:22px;font-weight:750}.action-arrow{color:#9aa6b6}.scope-card{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.scope-card>div{display:flex;align-items:flex-start;gap:12px;padding:16px;border-radius:12px;background:#f6f8fb}.scope-card .el-icon{margin-top:2px;color:#2b75bd;font-size:20px}.scope-card span{display:flex;flex-direction:column;gap:5px}.scope-card strong{color:#344054;font-size:14px}.scope-card small{color:#7b8799;line-height:1.6}@media(max-width:760px){.merchant-home{padding:16px}.welcome-card{align-items:flex-start;flex-direction:column;padding:24px}.action-grid,.scope-card{grid-template-columns:1fr}.action-card{grid-template-columns:auto 1fr auto}.action-value{grid-column:2}.action-arrow{grid-column:3;grid-row:1/3}.action-content small{white-space:normal}}
+.merchant-home { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 1240px; margin: 0 auto; }
+.welcome-card { padding: 4px 0 0; overflow-wrap: anywhere; }
+.eyebrow { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--admin-primary); }
+.eyebrow .el-icon { font-size: 17px; }
+.welcome-card h1 { margin: 8px 0; font-size: 26px; }
+.welcome-card p { color: var(--admin-muted); line-height: 1.65; }
+.workspace-section {
+  min-width: 0;
+  padding: var(--admin-gutter);
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+  box-shadow: var(--admin-panel-shadow);
+}
+.section-heading h2 { margin: 0 0 14px; font-size: 18px; }
+.action-grid { display: grid; gap: 0 28px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.action-card {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 13px;
+  align-items: center;
+  min-height: 88px;
+  padding: 16px 10px;
+  text-align: left;
+  border: 0;
+  border-top: 1px solid var(--admin-border);
+  background: transparent;
+  cursor: pointer;
+  transition: background .16s;
+}
+.action-card:hover { background: var(--admin-subtle); }
+.action-card:hover .action-arrow { color: var(--admin-primary); }
+.action-icon { display: grid; place-items: center; width: 40px; height: 40px; color: var(--admin-primary); font-size: 20px; border-radius: 10px; background: var(--admin-primary-soft); }
+.action-content { display: grid; gap: 5px; }
+.action-content strong { color: var(--admin-text); font-size: 15px; }
+.action-content small { color: var(--admin-muted); font-size: 13px; line-height: 1.55; }
+.action-value { font-size: 27px; font-weight: 650; overflow-wrap: anywhere; }
+.action-arrow { color: #7d8da4; }
+.task-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; margin-bottom: 18px; }
+.task-grid .action-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 136px;
+  padding: 20px;
+  color: #213973;
+  background: #edf2ff;
+  border: 1px solid #dde6fc;
+  border-radius: 10px;
+}
+.task-grid .action-icon { grid-column: 2; grid-row: 1; background: #fff; color: inherit; }
+.task-grid .action-arrow { justify-self: center; }
+.task-grid .action-card[data-target*="AFTER_SALE"] { background: #fff6e7; border-color: #ffebc9; color: #855008; }
+.task-grid .action-card[data-target="/audit/merchant-finance"] { background: #e9f8f3; border-color: #d7efe8; color: #135f4a; }
+.task-grid .action-card:hover { border-color: currentColor; }
+.scope-card { display: flex; flex-wrap: wrap; gap: 18px 32px; padding: 2px 6px; }
+.scope-card > div { display: flex; gap: 9px; color: var(--admin-muted); }
+.scope-card .el-icon { font-size: 17px; }
+.scope-card span { display: grid; gap: 5px; }
+.scope-card strong { font-size: 13px; }
+.scope-card small { line-height: 1.65; font-size: 12px; }
+@media (max-width: 880px) {
+  .action-grid { grid-template-columns: minmax(0, 1fr); }
+  .action-card { padding-inline: 0; }
+  .task-grid .action-card { min-height: 106px; gap: 9px; padding: 14px; }
+  .action-value { font-size: 23px; }
+}
 </style>

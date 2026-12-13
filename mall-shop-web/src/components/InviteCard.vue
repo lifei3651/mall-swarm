@@ -108,19 +108,19 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .invite-card-content { position:relative; display:flex; flex-direction:column; align-items:center; width:100%; }
-.invite-qr-shell { padding:12px; background:#fff; border:1px solid #edf0f3; border-radius:18px; box-shadow:0 8px 24px rgba(29,36,48,.08); }
+.invite-qr-shell { padding:12px; background:#fff; border:1px solid #edf0f3; border-radius:18px; box-shadow:var(--shop-card-shadow); }
 .invite-qr { display:block; width:174px; height:174px; }
 .invite-tip { margin:12px 0 16px; color:var(--muted); font-size:12px; text-align:center; }
-.invite-code { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; width:100%; min-height:62px; padding:10px 14px; color:var(--ink); background:#fff7f8; border:1px solid rgba(239,35,75,.12); border-radius:14px; text-align:left; }
+.invite-code { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; width:100%; min-height:62px; padding:10px 14px; color:var(--ink); background:var(--brand-primary-soft); border:1px solid var(--line); border-radius:var(--shop-control-radius); text-align:left; }
 .invite-code span { color:var(--muted); font-size:12px; }
 .invite-code strong { overflow:hidden; color:var(--brand-primary); font-size:20px; letter-spacing:2px; text-overflow:ellipsis; white-space:nowrap; }
 .invite-code em { display:inline-flex; align-items:center; gap:4px; color:var(--brand-primary); font-size:12px; font-style:normal; font-weight:700; }
 .invite-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; width:100%; margin-top:12px; }
-.invite-stats > div { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:2px 8px; min-width:0; padding:12px 14px; color:var(--brand-primary); background:var(--soft,#f5f7fa); border-radius:14px; }
+.invite-stats > div { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:2px 8px; min-width:0; padding:12px 14px; color:var(--brand-primary); background:var(--soft,#f5f7fa); border-radius:var(--shop-control-radius); }
 .invite-stats svg { grid-row:1 / 3; }
 .invite-stats strong { color:var(--ink); font-size:20px; line-height:1.05; }
 .invite-stats span { color:var(--muted); font-size:11px; }
-.invite-share-button { display:flex; align-items:center; justify-content:center; gap:7px; width:100%; min-height:46px; margin-top:14px; color:#fff; background:var(--brand-primary); border:0; border-radius:14px; font-size:14px; font-weight:700; }
+.invite-share-button { display:flex; align-items:center; justify-content:center; gap:7px; width:100%; min-height:46px; margin-top:14px; color:#fff; background:var(--brand-primary); border:0; border-radius:var(--shop-control-radius); font-size:14px; font-weight:700; }
 .invite-card-state { display:grid; place-items:center; min-height:340px; color:var(--muted); font-size:13px; text-align:center; }
 .error-state { gap:12px; }
 .error-state p { margin:0; }

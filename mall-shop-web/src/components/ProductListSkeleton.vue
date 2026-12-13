@@ -32,14 +32,14 @@ defineProps({
   animation: product-skeleton-shimmer 1.2s infinite linear;
 }
 .is-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
-.is-grid .skeleton-card { overflow:hidden; padding-bottom:16px; background:#fff; border-radius:13px; }
-.skeleton-image { display:block; aspect-ratio:1; border-radius:12px; }
+.is-grid .skeleton-card { overflow:hidden; padding-bottom:16px; background:var(--surface); border-radius:var(--shop-card-radius); }
+.skeleton-image { display:block; aspect-ratio:1; border-radius:var(--shop-media-radius); }
 .skeleton-copy { display:block; }
 .skeleton-copy i { display:block; width:calc(100% - 24px); height:13px; margin:12px 12px 0; border-radius:7px; }
 .skeleton-copy i:nth-child(2) { width:72%; }
 .skeleton-copy i:last-child { width:52%; }
 .is-list { padding:0; }
-.is-list .skeleton-card { min-height:228px; display:grid; grid-template-columns:214px 1fr; gap:22px; padding:18px 22px; background:#fff; border-bottom:1px solid #eff1f2; }
+.is-list .skeleton-card { min-height:228px; display:grid; grid-template-columns:214px 1fr; gap:22px; padding:18px 22px; background:var(--surface); border-bottom:1px solid #eff1f2; }
 .is-list .skeleton-copy { align-self:center; }
 .is-list .skeleton-copy i { width:82%; height:18px; margin:16px 0 0; }
 .is-list .skeleton-copy i:nth-child(2) { width:66%; }

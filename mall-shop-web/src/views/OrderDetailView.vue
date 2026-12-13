@@ -1,7 +1,7 @@
 <template>
   <div class="page order-detail-page">
     <div class="section-head">
-      <h2>订单详情</h2>
+      <h2>{{ applyingAfterSale ? '申请售后' : '订单详情' }}</h2>
       <RouterLink v-if="!applyingAfterSale" class="btn secondary" to="/orders">
         <UserRound :size="18" />
         我的订单
@@ -1370,11 +1370,11 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .consumer-order-detail { width: min(100%, 760px); margin: 0 auto; padding-bottom: 28px; }
-.consumer-status-hero { margin: 0 -8px 14px; padding: 18px 20px 22px; text-align: center; background: linear-gradient(140deg, #fff8f7 0%, #fff 55%, var(--brand-primary-soft, #eff8f6) 100%); border-radius: 22px; }
-.consumer-status-hero.is-closed { background: linear-gradient(140deg, #f7f8f8 0%, #fff 62%, #f2f5f5 100%); }
-.consumer-status-hero h1 { margin: 0; color: #151918; font-size: 25px; line-height: 1.35; }
-.consumer-status-hero p { margin: 7px 0 0; color: #747d7b; font-size: 14px; }
-.consumer-card { margin-top: 12px; overflow: hidden; background: #fff; border: 1px solid #e2e7e6; border-radius: 21px; box-shadow: 0 5px 18px rgba(31, 45, 42, .04); }
+.consumer-status-hero { margin: 0 0 12px; padding: 18px; text-align: center; background: var(--brand-primary-soft); border-radius: var(--shop-card-radius); }
+.consumer-status-hero.is-closed { background: var(--surface); }
+.consumer-status-hero h1 { margin: 0; color: var(--ink); font-size: 22px; line-height: 1.35; }
+.consumer-status-hero p { margin: 7px 0 0; color: var(--muted); font-size: 13px; }
+.consumer-card { margin-top: 12px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: var(--shop-card-radius); box-shadow: var(--shop-card-shadow); }
 .income-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 66px; padding: 0 19px; color: #252b2a; background: #fff; border: 0; }
 .income-heading, .income-amount { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 800; }
 .income-heading b { width: 31px; height: 31px; display: grid; place-items: center; color: #fff; background: #f6bd2f; border-radius: 50%; }
@@ -1393,14 +1393,14 @@ onBeforeUnmount(() => {
 .consumer-package-row strong { color: #313836; font-size: 13px; }
 .consumer-carrier-link { color: var(--brand-primary); font-size: 13px; font-weight: 700; text-decoration: none; }
 .consumer-carrier-link:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 3px; }
-.consumer-package-row small { color: #7f8886; font-size: 11px; }
+.consumer-package-row small { color: var(--muted); overflow-wrap:anywhere; font-size: 12px; }
 .consumer-recipient-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding-top: 15px; }
 .consumer-recipient-row > svg { color: #68716f; }
 .consumer-recipient-row > span { display: grid; gap: 4px; min-width: 0; }
 .consumer-recipient-row strong { color: #303735; font-size: 13px; }
-.consumer-recipient-row small { overflow: hidden; color: #7e8785; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.consumer-recipient-row small { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .consumer-recipient-row .is-expanded { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
-.recipient-expand { padding: 4px; color: #7e8785; background: transparent; border: 0; font-size: 11px; }
+.recipient-expand { padding: 4px; color: var(--muted); background: transparent; border: 0; min-height:36px; font-size: 12px; }
 .products-card { padding: 0 19px 17px; }
 .consumer-merchant-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 0 13px; border-bottom: 1px solid #edf1f0; }
 .consumer-merchant-head strong { color: #202624; font-size: 17px; }
@@ -1412,9 +1412,9 @@ onBeforeUnmount(() => {
 .product-spec { display: flex; justify-content: space-between; gap: 10px; margin: 6px 0 0; color: #858e8c; font-size: 12px; }
 .consumer-item-refund-status { display: inline-block; margin-top: 6px; padding: 2px 6px; border-radius: 4px; background: #f1f4f4; color: #56615f; font-size: 11px; line-height: 16px; }
 .consumer-service-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
-.consumer-service-tags span { padding: 2px 5px; color: #eb4040; background: #fff0f0; border-radius: 3px; font-size: 11px; }
-.consumer-product-prices { display: flex; align-items: center; justify-content: space-between; gap: 9px; margin: 10px 0 0; color: #737c7a; font-size: 12px; }
-.consumer-product-prices strong { color: #242a28; font-size: 14px; }
+.consumer-service-tags span { padding: 2px 5px; color: var(--brand-primary); background: var(--brand-primary-soft); border-radius: 3px; font-size: 11px; }
+.consumer-product-prices { display: flex; flex-wrap:wrap; align-items: baseline; justify-content: space-between; gap: 9px; margin: 10px 0 0; color: #737c7a; font-size: 12px; }
+.consumer-product-prices strong { color: var(--price-color,var(--brand-primary)); font-size: 14px; }
 .consumer-after-sale-deadline { margin: 13px 0 0; padding: 9px 11px; color: #e85d12; background: #fff2e8; border-radius: 8px; font-size: 12px; }
 .consumer-product-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 14px; overflow-x: auto; }
 .consumer-action { min-height: 30px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; padding: 0 13px; color: #303735; text-decoration: none; background: #fff; border: 1px solid #d6dcda; border-radius: 999px; font-size: 13px; font-weight: 650; white-space: nowrap; }
@@ -1424,8 +1424,8 @@ onBeforeUnmount(() => {
 .consumer-amount-card > p, .consumer-all-info > p, .compact-after-sales > p { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 0; padding: 7px 0; color: #69726f; font-size: 14px; }
 .consumer-amount-card strong, .consumer-all-info strong { color: #292f2d; font-weight: 650; text-align: right; overflow-wrap: anywhere; }
 .consumer-paid-row { margin-top: 6px !important; padding-top: 12px !important; border-top: 1px solid #e8eceb; }
-.consumer-paid-row strong { color: #ef3030 !important; font-size: 17px; }
-.all-order-toggle { width: 100%; min-height: 50px; color: #9aa19f; background: transparent; border: 0; font-size: 13px; }
+.consumer-paid-row strong { color: var(--price-color,var(--brand-primary)); font-size: 18px; }
+.all-order-toggle { width: 100%; min-height: 50px; color: var(--muted); background: transparent; border: 0; font-size: 13px; }
 .consumer-all-info { padding: 16px 19px; }
 .consumer-all-info > p strong { max-width: 72%; }
 .compact-after-sales { padding: 16px 19px; }
@@ -1514,11 +1514,11 @@ onBeforeUnmount(() => {
 .after-sale-type.exchange-option { grid-column: 1 / -1; }
 .after-sale-type.disabled { cursor: not-allowed; opacity: .62; }
 .after-sale-type { position: relative; display: flex; align-items: flex-start; gap: 10px; min-height: 76px; padding: 13px 12px; color: #8b96a1; text-align: left; background: #fff; border: 1px solid #e1e6ea; border-radius: 12px; }
-.after-sale-type svg { flex: 0 0 auto; color: #e97947; }
+.after-sale-type svg { flex: 0 0 auto; color: var(--muted); }
 .after-sale-type span { display: grid; gap: 4px; min-width: 0; }
 .after-sale-type strong { color: var(--ink); font-size: 13px; }
 .after-sale-type small { color: #8b96a1; font-size: 11px; line-height: 1.45; }
-.after-sale-type.selected { background: var(--brand-primary-soft, #fff1f3); border-color: var(--brand-primary, #e7193f); box-shadow: 0 0 0 2px rgba(231, 25, 63, .08); }
+.after-sale-type.selected { background: var(--brand-primary-soft, #fff1f3); border-color: var(--brand-primary, #e7193f); box-shadow: none; }
 .after-sale-type.selected > svg { color: var(--brand-primary, #e7193f); }
 .type-check { position: absolute; top: 9px; right: 9px; color: var(--brand-primary, #e7193f) !important; }
 .quantity-stepper { display: inline-flex; align-items: center; flex: 0 0 auto; overflow: hidden; border: 1px solid #dfe5e8; border-radius: 8px; background: #fff; }
@@ -1534,7 +1534,7 @@ onBeforeUnmount(() => {
 .reason-counter { margin-top: 5px; color: #a2abb3; text-align: right; font-size: 11px; }
 .after-sale-field-error { margin: 8px 0 0; color: #d92d20; font-size: 12px; font-weight: 700; line-height: 1.5; }
 .after-sale-submit-error { margin: 12px 0 0; padding: 10px 12px; color: #b42318; background: #fff1f0; border: 1px solid #fecdca; border-radius: 9px; font-size: 12px; font-weight: 700; line-height: 1.5; }
-.refund-estimate { margin-top: 4px; padding: 15px; background: #fff7f8; border: 1px solid #f4dbe0; border-radius: 12px; }
+.refund-estimate { margin-top: 4px; padding: 15px; background: var(--brand-primary-soft); border: 1px solid transparent; border-radius: 12px; }
 .exchange-estimate small { display: block; margin-top: 7px; color: #7b858f; font-size: 11px; line-height: 1.55; }
 .exchange-shipment-card { border-color: #b9ddd7; background: #f2fbf9; }
 .exchange-received-button { align-self: flex-start; margin-top: 8px; }
@@ -1637,5 +1637,26 @@ onBeforeUnmount(() => {
   .logistics-package-row { grid-template-columns: 38px minmax(0, 1fr); }
   .package-actions { grid-column: 2; }
   .auto-receive-tip { align-items: flex-start; flex-direction: column; }
+}
+
+.order-detail-page { padding-top:12px; }
+.order-detail-page > .section-head {
+  width:min(100%,760px); margin:0 auto 12px; flex-direction:row; align-items:center;
+}
+.order-detail-page > .section-head h2 { font-size:20px; }
+.order-detail-page > .section-head .btn { min-height:36px; padding:0 11px; font-size:13px; }
+.consumer-product-copy { display:flex; flex-direction:column; align-items:flex-start; overflow-wrap:anywhere; }
+.consumer-product-copy :is(.product-spec,.consumer-product-prices) { width:100%; }
+.consumer-product-copy .consumer-product-prices { margin-top:auto; padding-top:8px; }
+.consumer-recipient-row strong, .consumer-merchant-head strong, .after-sale-return-address { overflow-wrap:anywhere; }
+.after-sale-record-actions { overflow-x:auto; }
+@media (max-width:560px) {
+  .consumer-card:not(.income-card) { padding-inline:14px; }
+  .consumer-product-line { grid-template-columns:clamp(78px,24vw,108px) minmax(0,1fr); gap:12px; padding:14px 0; }
+  .consumer-product-line img { width:100%; height:auto; aspect-ratio:1; border-radius:var(--shop-media-radius); }
+  .consumer-product-copy h3 { font-size:15px; }
+  .consumer-product-prices { gap:5px; }
+  .after-sale-type-grid { grid-template-columns:1fr; }
+  .after-sale-type small { color:var(--muted); font-size:12px; }
 }
 </style>

@@ -88,7 +88,7 @@ onMounted(loadRelease)
 </script>
 
 <style scoped>
-.download-page { min-height: calc(100vh - 74px); display: grid; place-items: start center; padding: 24px 14px 100px; background: linear-gradient(160deg, #eaf8f4 0%, #fff 48%, #fff4ec 100%); }
+.download-page { min-height: calc(100vh - 74px); display: grid; place-items: start center; padding: 24px 14px 100px; background: linear-gradient(180deg, var(--brand-primary-soft), var(--shop-page-bg) 40%); }
 .download-card { width: min(460px, 100%); padding: 30px 22px; text-align: center; background: rgba(255,255,255,.94); border: 1px solid rgba(15,118,110,.12); border-radius: 24px; box-shadow: 0 18px 50px rgba(15,118,110,.12); }
 .app-logo { width: 76px; height: 76px; display: block; margin: 0 auto 16px; padding: 7px; object-fit: contain; background: #fff; border: 1px solid rgba(15,118,110,.12); border-radius: 22px; box-shadow: 0 12px 24px rgba(15,118,110,.18); }
 .success-badge { display: inline-flex; margin: 0 0 8px; padding: 5px 12px; color: #08724f; background: #e8f8f1; border-radius: 999px; font-size: 13px; font-weight: 700; }

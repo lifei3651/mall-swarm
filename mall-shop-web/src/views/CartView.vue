@@ -15,6 +15,7 @@
 
     <div v-if="items.length === 0" class="empty">
       <div>
+        <ShoppingBag :size="36" aria-hidden="true" />
         <p>购物车为空</p>
         <RouterLink class="btn primary" to="/">去选购</RouterLink>
       </div>
@@ -28,7 +29,7 @@
           class="cart-item"
           :class="{ selected: selectedKeys.has(item.cartKey || item.id), 'is-managing': manageMode }"
         >
-          <button v-if="manageMode" class="item-check" :class="{ checked: selectedKeys.has(item.cartKey || item.id) }" @click="toggleSelect(item.cartKey || item.id)">
+          <button v-if="manageMode" class="item-check" :aria-label="`选择${item.productName}`" :aria-pressed="selectedKeys.has(item.cartKey || item.id)" :class="{ checked: selectedKeys.has(item.cartKey || item.id) }" @click="toggleSelect(item.cartKey || item.id)">
             <Check v-if="selectedKeys.has(item.cartKey || item.id)" :size="14" />
           </button>
           <div class="item-image-wrap">
@@ -38,25 +39,27 @@
             <p class="merchant-line">{{ item.merchantName || '平台自营' }}</p>
             <p class="line-title" :title="item.productName">{{ item.productName }}</p>
             <p class="line-sub">{{ formatProductSpec(item) }}</p>
-            <div class="price-row">
-              <span class="price ui-price">¥{{ money(item.salePrice) }}</span>
-              <span v-if="showPv" class="line-sub">合计PV {{ money(item.pvValue * item.quantity) }}</span>
-            </div>
-          </div>
-          <div class="item-actions">
-            <div class="quantity">
-              <button :disabled="item.quantity <= 1" :aria-busy="isQuantityChecking(item)" aria-label="减少数量" @click="changeQuantity(item, -1)">-</button>
-              <input
-                :value="item.quantity"
-                type="text"
-                inputmode="numeric"
-                pattern="[0-9]*"
-                aria-label="手动输入购物车商品数量"
-                @input="sanitizeQuantityField"
-                @blur="commitCartQuantity(item, $event)"
-                @keydown.enter="$event.currentTarget.blur()"
-              />
-              <button :aria-busy="isQuantityChecking(item)" aria-label="增加数量" @click="changeQuantity(item, 1)">+</button>
+            <div class="item-purchase">
+              <div class="price-row">
+                <span class="price ui-price">¥{{ money(item.salePrice) }}</span>
+                <span v-if="showPv" class="line-sub">合计PV {{ money(item.pvValue * item.quantity) }}</span>
+              </div>
+              <div class="item-actions">
+                <div class="quantity">
+                  <button :disabled="item.quantity <= 1" :aria-busy="isQuantityChecking(item)" aria-label="减少数量" @click="changeQuantity(item, -1)">-</button>
+                  <input
+                    :value="item.quantity"
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9]*"
+                    aria-label="手动输入购物车商品数量"
+                    @input="sanitizeQuantityField"
+                    @blur="commitCartQuantity(item, $event)"
+                    @keydown.enter="$event.currentTarget.blur()"
+                  />
+                  <button :aria-busy="isQuantityChecking(item)" aria-label="增加数量" @click="changeQuantity(item, 1)">+</button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -72,7 +75,7 @@
           <span>运费</span>
           <strong>结算时计算</strong>
         </div>
-        <div class="summary-row">
+        <div class="summary-row total-row">
           <span>应付</span>
           <strong class="ui-price">¥{{ money(manageMode ? selectedTotal : total) }}</strong>
         </div>
@@ -118,7 +121,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Check } from 'lucide-vue-next'
+import { Check, ShoppingBag } from 'lucide-vue-next'
 import { getHome, getProduct } from '@/api/shop'
 import { useCart } from '@/store/cart'
 import { money } from '@/utils/format'
@@ -392,10 +395,10 @@ onBeforeUnmount(() => window.clearTimeout(toastTimer))
 </script>
 
 <style scoped>
-.cart-page { width: min(760px, calc(100% - 28px)); padding-top: 10px; }
+.cart-page { width: min(1030px, calc(100% - 24px)); padding-top: 10px; }
 .cart-header { display: flex; align-items: center; justify-content: space-between; gap:12px; min-height:50px; margin-bottom: 14px; }
 .cart-header-left { flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:3px; text-align:left; }
-.cart-header h2 { margin: 0; font-size: 17px; font-weight:600; line-height:24px; white-space:nowrap; color:#000; font-family:-apple-system,BlinkMacSystemFont,sans-serif; }
+.cart-header h2 { margin: 0; font-size: 17px; font-weight:600; line-height:26px; white-space:nowrap; color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,sans-serif; }
 .cart-count { color: var(--muted); font-size: 13px; line-height:18px; overflow-wrap:anywhere; }
 .cart-header-actions { flex:none; display:flex; align-items:center; gap:8px; }
 .cart-header-actions button { flex:none; min-width:50px; white-space:nowrap; }
@@ -404,23 +407,24 @@ onBeforeUnmount(() => window.clearTimeout(toastTimer))
 
 .cart-layout { display: grid; gap: 12px; }
 .cart-items-panel { border: 0; border-radius: 16px; padding: 0; overflow: hidden; }
-.cart-item { display:grid; grid-template-columns:88px minmax(0,1fr) auto; align-items:center; gap:13px; padding:14px; border-bottom:1px solid var(--line); }
-.cart-item.is-managing { grid-template-columns:22px 88px minmax(0,1fr) auto; }
+.cart-item { display:grid; grid-template-columns:88px minmax(0,1fr); align-items:center; gap:13px; padding:14px; border-bottom:1px solid var(--line); }
+.cart-item.is-managing { grid-template-columns:22px 88px minmax(0,1fr); }
 .cart-item:last-child { border-bottom: 0; }
-.cart-item.selected { background: #fef2f2; }
+.cart-item.selected { background: var(--brand-primary-soft); }
 .item-check { width: 22px; height: 22px; display: grid; place-items: center; border: 2px solid #d1d5db; border-radius: 50%; background: #fff; padding: 0; cursor: pointer; }
 .item-check.checked { color: #fff; background: var(--accent, #e7193f); border-color: var(--accent, #e7193f); }
 .item-image-wrap { width:88px; height:88px; overflow:hidden; background:#f5f6f7; border:1px solid #f0f1f2; border-radius:12px; }
-.cart-item .item-image-wrap img { display:block; width:100%; height:100%; object-fit:cover; object-position:center; transform:scale(1.06); }
+.cart-item .item-image-wrap img { display:block; width:100%; height:100%; object-fit:cover; object-position:center; }
 .item-info { min-width: 0; }
-.merchant-line { margin:0 0 3px; color:#8a5a20; font-size:11px; font-weight:700; }
-.item-info .line-title { display:-webkit-box; min-height:40px; margin:0 0 4px; overflow:hidden; color:#222934; font-size:14px; font-weight:700; line-height:20px; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+.merchant-line { margin:0 0 3px; color:var(--muted); font-size:11px; font-weight:700; }
+.item-info .line-title { display:-webkit-box; margin:0 0 4px; overflow:hidden; color:#222934; font-size:14px; font-weight:700; line-height:20px; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
 .item-info .line-sub { margin:0 0 6px; overflow:hidden; color:var(--muted); font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
+.item-purchase { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; }
 .price-row { display: flex; align-items: baseline; gap: 8px; }
 .price { font-size: 16px; font-weight: 700; color: var(--price-color, var(--accent, #e7193f)); }
-.item-actions { display: grid; justify-items: end; gap: 10px; }
-.quantity { display: flex; align-items: center; gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.quantity button { width: 32px; height: 32px; display: grid; place-items: center; background: #f8faf9; border: 0; font-size: 16px; cursor: pointer; }
+.item-actions { margin-left:auto; }
+.quantity { display: flex; align-items: center; height:34px; gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.quantity button { width: 32px; height: 32px; display: grid; place-items: center; background: var(--shop-page-bg); border: 0; font-size: 16px; cursor: pointer; }
 .quantity button { color: inherit; -webkit-tap-highlight-color: transparent; }
 .quantity button:disabled { cursor:not-allowed; opacity:.4; }
 .quantity input { width:36px; height:32px; padding:0; color:inherit; background:#fff; border:0; outline:0; text-align:center; font:600 14px/32px inherit; font-variant-numeric:tabular-nums; appearance:textfield; }
@@ -428,7 +432,7 @@ onBeforeUnmount(() => window.clearTimeout(toastTimer))
 
 .cart-summary-panel { border: 0; border-radius: 16px; }
 .server-price-note { margin:0 0 7px; color:var(--muted); font-size:12px; line-height:1.5; }
-.summary-row { display: flex; justify-content: space-between; padding: 8px 0; font-size: 14px; }
+.summary-row { display: flex; justify-content: space-between; margin:0; padding: 8px 0; font-size: 14px; }
 .summary-row strong { font-size: 15px; }
 .checkout-btn { width: 100%; margin-top: 14px; }
 .manage-actions { display: flex; gap: 10px; margin-top: 14px; }
@@ -438,9 +442,20 @@ onBeforeUnmount(() => window.clearTimeout(toastTimer))
   .cart-item { grid-template-columns:76px minmax(0,1fr); align-items:start; gap:10px; padding:13px 12px; }
   .cart-item.is-managing { grid-template-columns:22px 76px minmax(0,1fr); }
   .item-image-wrap { width:76px; height:76px; }
-  .cart-item .item-actions { grid-column:2 / -1; justify-self:end; }
-  .cart-item.is-managing .item-actions { grid-column:3 / -1; }
-  .item-info .line-title { min-height:38px; font-size:14px; line-height:19px; }
+  .quantity button { width:30px; }
+  .quantity input { width:30px; }
+  .item-info .line-title { font-size:14px; line-height:19px; }
   .price-row { flex-wrap:wrap; row-gap:2px; }
+}
+
+.total-row { margin-top:4px; padding-top:14px; border-top:1px solid var(--line); align-items:baseline; color:var(--ink); }
+.total-row strong { font-size:20px; color:var(--price-color, var(--brand-primary)); }
+.cart-layout > .panel { border-radius:var(--shop-card-radius); border:1px solid var(--line); }
+.cart-summary-panel { padding:16px; }
+.cart-page .empty svg { color:var(--brand-primary); }
+@media (min-width:921px) {
+  .cart-summary-panel { position:sticky; top:80px; }
+  .cart-layout { gap:20px; }
+  .cart-item { padding:18px; }
 }
 </style>

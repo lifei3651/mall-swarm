@@ -8,12 +8,20 @@
       show-icon
       class="merchant-order-scope-tip"
     />
+    <header class="order-title">
+      <h2>订单管理</h2>
+      <div v-if="orders.length" class="table-navigation" role="group" aria-label="横向滚动订单表格">
+        <button type="button" @click="orderTable?.setScrollLeft(0)"><el-icon><ArrowLeft /></el-icon>商品与订单</button>
+        <button type="button" @click="orderTable?.setScrollLeft(Number.MAX_SAFE_INTEGER)">物流与备注<el-icon><ArrowRight /></el-icon></button>
+      </div>
+    </header>
     <nav class="order-state-nav" aria-label="订单状态筛选">
       <button
         v-for="item in orderStateOptions"
         :key="item.value"
         type="button"
         :class="{ active: query.orderState === item.value }"
+        :aria-pressed="query.orderState === item.value"
         @click="changeOrderState(item.value)"
       >
         <span>{{ item.label }}</span>
@@ -26,7 +34,7 @@
     <div class="search-container order-search-panel">
       <el-form :inline="true" :model="query">
         <el-form-item label="订单搜索">
-          <el-input v-model="query.keyword" placeholder="请输入订单号、联合支付单号、收货人、手机号或客服备注" clearable @keyup.enter="handleOrderSearch" />
+          <el-input v-model="query.keyword" placeholder="订单号、联合支付单号、收货人、手机号或客服备注" title="按订单号、联合支付单号、收货人、手机号或客服备注搜索" clearable @keyup.enter="handleOrderSearch" />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :icon="Search" :loading="orderLoading" @click="handleOrderSearch">查询</el-button>
@@ -52,28 +60,24 @@
           </template>
         </el-form-item>
       </el-form>
-      <el-alert
-        v-if="showShipmentImportTools"
-        title="仅为现有且可发货的订单导入物流，不会新建订单。系统只读取订单号、物流公司、物流单号和发货数量；不可发货的行会跳过并列出原因，其他正确行继续处理。拆成多个包裹时复制订单行，多个订单合箱时可填写相同物流信息。"
-        type="info"
-        :closable="false"
-        show-icon
-        class="shipping-workflow-tip"
-      />
-      <div v-if="showShipmentImportTools" class="default-logistics-row">
-        <strong>导单默认物流商</strong>
-        <el-select v-model="defaultLogisticsCompany" filterable placeholder="请选择默认物流公司" style="width:220px">
-          <el-option v-for="company in logisticsCompanyOptions" :key="company" :label="company" :value="company" />
-        </el-select>
-        <el-button type="primary" plain :loading="logisticsPreferenceSaving" @click="saveLogisticsPreference">保存默认</el-button>
-        <span>下载发货表时自动填入；导入表物流公司留空时也使用该默认值，仍可逐行覆盖。</span>
-      </div>
+      <details v-if="showShipmentImportTools" class="shipping-workflow-tip">
+        <summary>导入说明与默认物流设置</summary>
+        <p>仅为现有且可发货的订单导入物流，不会新建订单。系统只读取订单号、物流公司、物流单号和发货数量；不可发货的行会跳过并列出原因，其他正确行继续处理。拆成多个包裹时复制订单行，多个订单合箱时可填写相同物流信息。</p>
+        <div v-if="showShipmentImportTools" class="default-logistics-row">
+          <strong>导单默认物流商</strong>
+          <el-select v-model="defaultLogisticsCompany" filterable placeholder="请选择默认物流公司" style="width:220px">
+            <el-option v-for="company in logisticsCompanyOptions" :key="company" :label="company" :value="company" />
+          </el-select>
+          <el-button type="primary" plain :loading="logisticsPreferenceSaving" @click="saveLogisticsPreference">保存默认</el-button>
+          <span>下载发货表时自动填入；导入表物流公司留空时也使用该默认值，仍可逐行覆盖。</span>
+        </div>
+      </details>
     </div>
 
     <el-alert v-if="orderSearchFeedback" :title="orderSearchFeedback" type="warning" :closable="false" show-icon class="search-feedback" />
 
-    <el-table class="order-table" :data="orders" v-loading="orderLoading" :empty-text="orderEmptyText" style="width: 100%">
-          <el-table-column label="商品名称" min-width="190">
+    <el-table ref="orderTable" scrollbar-always-on class="order-table" :data="orders" v-loading="orderLoading" :empty-text="orderEmptyText" style="width: 100%">
+          <el-table-column label="商品名称" min-width="176">
             <template #default="{ row }">
               <div class="order-item-cell-list">
                 <div v-for="item in row.items || []" :key="item.id" class="order-item-cell product-name-item">
@@ -82,7 +86,7 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="商品规格" min-width="125">
+          <el-table-column label="商品规格" min-width="100">
             <template #default="{ row }">
               <div class="order-item-cell-list">
                 <div v-for="item in row.items || []" :key="item.id" class="order-item-cell product-spec-item">
@@ -100,7 +104,7 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="订单编号" min-width="175">
+          <el-table-column label="订单编号" min-width="177">
             <template #default="{ row }">
               <div class="order-no">
                 <span class="order-no-label">订单号</span>
@@ -114,18 +118,18 @@
               <el-tag v-if="row.order?.businessType && row.order.businessType !== 'NORMAL'" size="small" effect="plain" :type="row.order.businessType === 'FLASH_SALE' ? 'danger' : 'warning'">{{ row.order.businessType === 'FLASH_SALE' ? '秒杀订单' : '复购订单' }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="购买账号" min-width="130">
+          <el-table-column label="购买账号" min-width="114">
             <template #default="{ row }">
               <span class="buyer-account">{{ row.memberAccount || '-' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="履约状态" width="100">
+          <el-table-column label="履约状态" width="91">
             <template #default="{ row }">
               <el-tag :type="orderDisplayTag(row)">{{ orderDisplayStatus(row) }}</el-tag>
               <el-tag v-if="isMerchantUser && row.merchantFulfillmentAllowed === false" size="small" type="danger" effect="plain">平台接管</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="售后 / 退款" width="155">
+          <el-table-column label="售后 / 退款" width="132">
             <template #default="{ row }">
               <div v-if="activeAfterSale(row)" class="after-sale-summary">
                 <el-tag size="small" :type="afterSaleTag(activeAfterSale(row).status)">
@@ -148,7 +152,7 @@
               <span v-if="!activeAfterSale(row) && !hasApprovedRefund(row)">-</span>
             </template>
           </el-table-column>
-          <el-table-column label="订单总金额" width="110">
+          <el-table-column label="订单总金额" width="105">
             <template #default="{ row }">
               <span>¥{{ money(row.order?.payAmount) }}</span>
             </template>
@@ -192,7 +196,7 @@
               <div class="sub">{{ row.order?.receiverAddress }}</div>
             </template>
           </el-table-column>
-          <el-table-column label="客服备注" fixed="right" width="180">
+          <el-table-column label="客服备注" width="160">
             <template #default="{ row }">
               <div class="service-remark-cell">
                 <el-tooltip v-if="row.serviceRemark" :content="row.serviceRemark" placement="top" :show-after="300">
@@ -205,7 +209,7 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="操作" fixed="right" width="165">
+          <el-table-column label="操作" fixed="right" width="148">
             <template #default="{ row }">
               <div class="order-actions">
                 <el-dropdown
@@ -788,7 +792,7 @@ import { couponRefundPreview } from '@/utils/couponAmounts'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Download, Refresh, Search, Upload } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Download, Refresh, Search, Upload } from '@element-plus/icons-vue'
 import {
   auditShopAfterSale,
   cancelWechatExpressOrder,
@@ -835,6 +839,7 @@ const importTemplateLoading = ref(false)
 const importLoading = ref(false)
 const logisticsPreferenceSaving = ref(false)
 const defaultLogisticsCompany = ref('')
+const orderTable = ref(null)
 const orders = ref([])
 const merchantFulfillmentAllowed = computed(() => !isMerchantUser.value
   || !orders.value.length
@@ -1648,7 +1653,7 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 28px;
   margin-bottom: 18px;
-  padding: 0 18px;
+  padding: 0;
   overflow-x: auto;
   background: #fff;
   border-bottom: 1px solid #ebeef5;
@@ -1663,7 +1668,7 @@ onBeforeUnmount(() => {
   position: relative;
   flex: 0 0 auto;
   padding: 15px 3px 14px;
-  color: #606266;
+  color: var(--admin-muted);
   background: transparent;
   border: 0;
   cursor: pointer;
@@ -1679,7 +1684,7 @@ onBeforeUnmount(() => {
   margin-left: 5px;
   padding: 0 6px;
   color: #fff;
-  background: #f56c6c;
+  background: var(--el-color-danger);
   border-radius: 10px;
   font-size: 12px;
   font-weight: 600;
@@ -1699,12 +1704,12 @@ onBeforeUnmount(() => {
 
 .order-state-nav button:hover,
 .order-state-nav button.active {
-  color: #409eff;
+  color: var(--admin-primary);
   font-weight: 600;
 }
 
 .order-state-nav button.active::after {
-  background: #409eff;
+  background: var(--admin-primary);
 }
 
 .order-search-panel {
@@ -1712,7 +1717,7 @@ onBeforeUnmount(() => {
 }
 
 .order-search-panel :deep(.el-input) {
-  width: 320px;
+  width: min(390px, 100%);
 }
 
 .order-item-cell-list {
@@ -1743,7 +1748,7 @@ onBeforeUnmount(() => {
   width: 100%;
   min-height: 32px;
   padding: 5px 10px;
-  color: #606266;
+  color: var(--admin-muted);
   background: #f5f7fa;
   border-radius: 6px;
   line-height: 22px;
@@ -1755,30 +1760,30 @@ onBeforeUnmount(() => {
 }
 
 .order-table :deep(.cell) {
-  padding: 0 4px;
+  padding: 0 7px;
 }
 
 .order-item-cell {
   display: flex;
-  min-height: 38px;
+  min-height: 34px;
   align-items: center;
   padding: 7px 0;
 }
 
 .product-name-item strong {
-  color: #303133;
+  color: var(--admin-text);
   line-height: 1.45;
 }
 
 .product-spec-item {
-  color: #909399;
+  color: var(--admin-muted);
   font-size: 13px;
   line-height: 1.45;
 }
 
 .product-quantity-item {
   justify-content: center;
-  color: #303133;
+  color: var(--admin-text);
   font-weight: 600;
 }
 
@@ -1805,7 +1810,7 @@ onBeforeUnmount(() => {
 
 .order-no {
   font-weight: 600;
-  color: #303133;
+  color: var(--admin-text);
 }
 
 .order-no-label {
@@ -1817,7 +1822,7 @@ onBeforeUnmount(() => {
 
 .sub {
   margin-top: 4px;
-  color: #909399;
+  color: var(--admin-muted);
   font-size: 12px;
   line-height: 18px;
 }
@@ -1858,12 +1863,12 @@ onBeforeUnmount(() => {
 }
 
 .bonus-trace-metrics strong {
-  color: #303133;
+  color: var(--admin-text);
   font-size: 18px;
 }
 
 .bonus-trace-metrics .primary-value {
-  color: #409eff;
+  color: var(--admin-primary);
 }
 
 .bonus-trace-section {
@@ -1884,7 +1889,7 @@ onBeforeUnmount(() => {
 
 .bonus-trace-title h3 {
   margin: 0;
-  color: #303133;
+  color: var(--admin-text);
   font-size: 16px;
 }
 
@@ -1938,7 +1943,7 @@ onBeforeUnmount(() => {
 }
 
 .bonus-audit-collapse-title span {
-  color: #909399;
+  color: var(--admin-muted);
   font-size: 12px;
   font-weight: 400;
 }
@@ -1973,12 +1978,15 @@ onBeforeUnmount(() => {
 }
 
 .shipping-workflow-tip {
-  margin: -2px 0 16px;
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--admin-muted);
+  line-height: 1.75;
 }
 
-.default-logistics-row { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:-4px 0 16px; padding:12px 14px; color:#475467; background:#f7f9fc; border:1px solid #e3e9f1; border-radius:8px; }
+.default-logistics-row { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:12px 0 0; padding:12px 0 0; font-size:13px; color:var(--admin-muted); border-top:1px solid var(--admin-border); }
 .default-logistics-row strong { color:#344054; }
-.default-logistics-row span { color:#7b8798; font-size:12px; }
+.default-logistics-row span { color:var(--admin-muted); font-size:12px; }
 
 .search-feedback {
   margin-bottom: 16px;
@@ -2003,7 +2011,7 @@ onBeforeUnmount(() => {
   padding: 10px 12px;
   border-radius: 6px;
   background: #f5f7fa;
-  color: #606266;
+  color: var(--admin-muted);
   line-height: 1.8;
 }
 .wechat-express-alert { margin-bottom: 16px; }
@@ -2018,7 +2026,7 @@ onBeforeUnmount(() => {
 
 .remaining-tip {
   margin-left: 10px;
-  color: #909399;
+  color: var(--admin-muted);
   font-size: 13px;
 }
 
@@ -2032,7 +2040,7 @@ onBeforeUnmount(() => {
 
 .manual-refund-items .remaining-tip {
   margin: 3px 0 0;
-  color: #909399;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
@@ -2044,7 +2052,7 @@ onBeforeUnmount(() => {
 
 .after-sale-reason {
   width: 100%;
-  color: #606266;
+  color: var(--admin-muted);
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -2063,4 +2071,29 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   background: #f5f7fa;
 }
+
+.order-title { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin: 0 0 4px; }
+.table-navigation { display: flex; flex-wrap:wrap; gap:12px; }
+.table-navigation button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 0; color: var(--admin-primary); background: transparent; border: none; font-size: 13px; cursor: pointer; }
+.table-navigation button:hover { text-decoration: underline; }
+.order-table :deep(.el-scrollbar__bar.is-horizontal) { bottom: 0; }
+.order-table :deep(.el-scrollbar__bar.is-horizontal .el-scrollbar__thumb) { background: #536683; opacity: .45; }
+.order-table :deep(.el-table__body tr:last-child td.el-table__cell) { padding-bottom: 20px; }
+.order-state-nav { gap: 22px; }
+.order-state-nav button { font-size: 14px; }
+.order-state-nav button::after { bottom: 0; }
+.order-search-panel :deep(.el-form--inline > .el-form-item:first-child) { flex: 1 0 min(345px, 100%); }
+.order-batch-actions { margin-left:auto !important; }
+.shipping-workflow-tip summary { width: max-content; max-width: 100%; cursor: pointer; color: var(--admin-primary); }
+.shipping-workflow-tip p { padding-top: 6px; }
+.default-logistics-row > span { flex: 1 1 280px; }
+.order-no { overflow-wrap: anywhere; font-size: 13px; }
+@media (max-width: 640px) {
+  .order-state-nav { flex-wrap: wrap; gap: 0 14px; }
+  .order-state-nav button { padding: 9px 0; }
+  .order-batch-actions :deep(.el-form-item__content) { gap: 8px 6px; }
+  .order-batch-actions :deep(.el-button) { padding: 0 8px; font-size: 12px; }
+  .default-logistics-row .el-select { max-width: 100%; }
+}
+
 </style>

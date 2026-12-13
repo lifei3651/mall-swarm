@@ -14,5 +14,5 @@ import WalletView from '@/views/WalletView.vue'
 </script>
 
 <style scoped>
-.wallet-action-link{min-height:72px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#59616d;background:#fff;border:1px solid transparent;border-radius:14px;font-size:12px;text-decoration:none}.wallet-action-link:focus-visible{color:var(--brand-primary);border-color:var(--brand-primary);background:var(--brand-primary-soft)}
+.wallet-action-link{min-height:72px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:var(--shop-control-radius);font-size:12px;text-decoration:none}.wallet-action-link:focus-visible{color:var(--brand-primary);border-color:var(--brand-primary);background:var(--brand-primary-soft)}
 </style>

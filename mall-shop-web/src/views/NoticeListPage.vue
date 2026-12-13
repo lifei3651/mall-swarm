@@ -1,5 +1,5 @@
 <template>
-  <div class="page">
+  <div class="page notices-page">
     <div class="page-head">
       <h1>公告中心</h1>
       <p>了解最新系统通知、活动资讯和物流动态</p>
@@ -73,6 +73,8 @@ onMounted(fetchNotices)
 </script>
 
 <style scoped>
+.notices-page { max-width: 760px; }
+
 .page-head {
   margin-bottom: 20px;
 }
@@ -111,7 +113,13 @@ onMounted(fetchNotices)
 }
 
 .notice-type-icon {
-  font-size: 28px;
+  font-size: 22px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--shop-control-radius);
+  background: var(--brand-primary-soft);
   flex-shrink: 0;
 }
 

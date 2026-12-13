@@ -8,9 +8,9 @@
 .detail-price { color: var(--price); font-size: 44rpx; font-weight: 800; }
 .detail-price text { margin-right: 3rpx; font-size: 28rpx; }
 .stock-text { flex: none; color: #858d9b; font-size: 23rpx; }
-.detail-title { margin-top: 16rpx; font-size: 34rpx; font-weight: 600; line-height: 48rpx; overflow-wrap: anywhere; }
+.detail-title { margin-top: 16rpx; font-size: 35rpx; font-weight: 700; line-height: 50rpx; overflow-wrap: anywhere; }
 .detail-subtitle { margin-top: 10rpx; color: #687284; line-height: 40rpx; }
-.panel-title { margin-bottom: 22rpx; font-weight: 750; }
+.panel-title { margin-bottom: 20rpx; font-size: var(--section-size); font-weight: 650; }
 .sku-list { display: flex; flex-wrap: wrap; gap: 16rpx; }
 .sku { padding: 14rpx 24rpx; border: 1rpx solid #e5e8ee; border-radius: 999rpx; background: #f7f8fa; }
 .sku.active { border-color: var(--accent); color: var(--accent); background: var(--brand-soft); }
@@ -31,7 +31,7 @@
 .service-title { display: block; color: var(--ink); font-size: 28rpx; font-weight: 600; line-height: 1.55; overflow-wrap: anywhere; word-break: break-all; }
 .service-description { display: block; margin-top: 8rpx; color: var(--muted); font-size: 26rpx; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; }
 .description text { color: #626b79; line-height: 48rpx; white-space: pre-wrap; }
-.product-actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 14rpx; padding: 16rpx 22rpx calc(16rpx + env(safe-area-inset-bottom)); border-top: 1rpx solid #eceef2; background: var(--paper); box-shadow: 0 -8rpx 30rpx rgba(20,30,50,.08); }
+.product-actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 14rpx; padding: 16rpx 22rpx calc(16rpx + env(safe-area-inset-bottom)); border-top: 1rpx solid #eceef2; background: var(--paper); box-shadow: var(--shadow-dock); }
 .product-actions button { box-sizing: border-box; min-width: 0; margin: 0; height: 96rpx; min-height: 96rpx; line-height: 96rpx; padding: 0; font-size: 28rpx; }
 .product-actions .cart-shortcut { flex: 0 0 108rpx; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 108rpx; border-radius: 18rpx; background: var(--paper); color: var(--muted); line-height: 1; }
 .cart-shortcut image { display: block; flex: none; width: 40rpx; height: 40rpx; }
@@ -50,12 +50,12 @@
 .selected-spec-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10rpx; color: var(--muted); font-size: 24rpx; }
 .sku-unit-price { color: var(--price); font-size: 36rpx; font-weight: 750; }
 .selected-spec-stock { margin-left: auto; color: var(--muted); font-size: 24rpx; }
-/* Follow H5 ProductDetailView's full-width sections, not oversized floating cards. */
+/* 图集保持原比例，商品信息与履约、评价、规格各自分组。 */
 .product-page { padding: 0 0 calc(150rpx + env(safe-area-inset-bottom)); }
 .hero-shell { border-radius: 0; box-shadow: none; background: var(--paper); }
 .hero { height: 750rpx; background: var(--paper); }
 .gallery-image { display: block; width: 100%; height: 100%; }
-.product-layout-inset .hero-shell { margin: 32rpx; border-radius: 16rpx; }
+.product-layout-inset .hero-shell { margin: var(--space-page); border-radius: var(--radius); }
 .product-page .product-share-button { position: absolute; z-index: 2; top: 24rpx; right: 28rpx; display: flex; align-items: center; justify-content: center; width: 88rpx; max-width:88rpx; height: 88rpx; min-height: 0; margin: 0; padding: 0; line-height: 1; border: 0; border-radius: 50%; background: rgba(255,255,255,.92); box-shadow: 0 2rpx 12rpx rgba(0,0,0,.08); }
 .product-share-icon { width: 40rpx; height: 40rpx; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23303640%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m8.6%2010.5%206.8-4M8.6%2013.5l6.8%204%22%2F%3E%3Ccircle%20cx%3D%2218%22%20cy%3D%225%22%20r%3D%223%22%2F%3E%3Ccircle%20cx%3D%226%22%20cy%3D%2212%22%20r%3D%223%22%2F%3E%3Ccircle%20cx%3D%2218%22%20cy%3D%2219%22%20r%3D%223%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
 .product-share-button[disabled] { background: rgba(255,255,255,.92); opacity: .55; }
@@ -63,22 +63,28 @@
 .product-share-error { position: absolute; top: 0; right: 0; width: 28rpx; height: 28rpx; line-height: 28rpx; border-radius: 50%; background: #c62828; color: #fff; font-size: 22rpx; text-align: center; }
 .image-count { position: absolute; right: 28rpx; bottom: 24rpx; min-width: 84rpx; padding: 10rpx 18rpx; color: #fff; background: rgba(28,28,28,.58); border-radius: 999rpx; font-size: 24rpx; text-align: center; }
 .sold-out-badge { bottom: 84rpx; }
-.detail-card { border: 0; border-radius: 0; box-shadow: none; padding: 28rpx; }
-.detail-price { font-size: 64rpx; }
+.detail-card { margin: 20rpx var(--space-page) 0; border: 0; border-radius: var(--radius); box-shadow: var(--shadow); padding: var(--inset); }
+.detail-price { font-size: 54rpx; line-height: 1.22; }
+.hero-shell + .detail-card { margin-top: 0; }
+.delivery-panel { padding-top: 4rpx; padding-bottom: 4rpx; }
+.delivery-panel > view:last-child { border-bottom: 0; }
+.detail-card.description { padding: 28rpx 0 0; overflow: hidden; }
+.description .panel-title, .description > text { display: block; padding: 0 var(--inset); }
 .market-price { color: var(--muted); text-decoration: line-through; font-size: 24rpx; }
 .sales-count { margin-left: auto; color: var(--muted); font-size: 24rpx; }
 .delivery-panel > view { display: flex; gap: 24rpx; padding: 24rpx 0; border-bottom: 1rpx solid var(--line); }
 .delivery-panel > view > text { flex: none; width: 64rpx; color: var(--muted); }
 .delivery-panel > view > view { flex: 1; min-width: 0; }
 .delivery-panel > view > view > text { display: block; margin-top: 10rpx; color: var(--muted); font-size: 24rpx; }
-.sku { border-radius: 12rpx; }
+.sku { border-radius: 18rpx; min-width: 112rpx; max-width: 100%; text-align: center; overflow-wrap: anywhere; }
+.sku.active { font-weight: 650; }
 .quantity-panel { flex-wrap: wrap; gap: 16rpx; }
 .quantity-panel input { width: 116rpx; height: 72rpx; min-width: 0; border-top: 1rpx solid var(--line); border-bottom: 1rpx solid var(--line); text-align: center; font-size: 28rpx; }
 .quantity-panel .quantity-stock { width: 100%; text-align: right; color: var(--muted); font-size: 24rpx; }
-.product-actions { gap: 10rpx; padding-left: 14rpx; padding-right: 14rpx; }
+.product-actions { gap: 16rpx; padding-left: 18rpx; padding-right: var(--space-page); }
 .product-actions .cart-shortcut { position: relative; flex-basis: 88rpx; width: 88rpx; }
 .product-actions .add-cart-button, .product-actions .primary-button { font-size: 26rpx; }
-.product-actions .add-cart-button { color: #9b550e; background: #f8c27d; }
+.product-actions .add-cart-button { color: var(--brand); background: var(--brand-soft); border: 1rpx solid var(--brand); }
 .cart-shortcut .cart-count { position: absolute; left: 50%; top: 0; margin: 0; padding: 0 8rpx; border-radius: 999rpx; background: var(--brand); color: #fff; font-size: 20rpx; }
 .review-heading { display: flex; align-items: center; gap: 16rpx; justify-content: space-between; padding-bottom: 24rpx; border-bottom: 1rpx solid var(--line); }
 .review-heading .panel-title { margin-bottom: 8rpx; }
@@ -102,7 +108,7 @@
 .review-user > view text { display: block; margin-top: 6rpx; color: var(--brand); font-size: 24rpx; }
 .review-user > text { color: var(--muted); font-size: 22rpx; }
 .review-content { display: block; padding-top: 20rpx; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
-.review-replies { margin-top:24rpx; padding:24rpx; background:#f6f7f8; border-radius:16rpx; }
+.review-replies { margin-top:24rpx; padding:24rpx; background:var(--canvas); border-radius:16rpx; }
 .review-reply + .review-reply { margin-top:24rpx; padding-top:24rpx; border-top:1rpx solid #e9ebee; }
 .reply-heading { display:flex; align-items:center; flex-wrap:wrap; gap:16rpx; font-size:26rpx; font-weight:600; color:#555e6d; }
 .reply-date { color:#9299a5; font-size:22rpx; font-weight:400; }

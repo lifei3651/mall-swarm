@@ -225,9 +225,6 @@ onBeforeUnmount(() => {
 <style src="../assets/account-forms.css"></style>
 <style scoped>
 .settings-page { width:min(620px,calc(100% - 28px)); }
-.sub-page-head { display:grid; grid-template-columns:40px 1fr 40px; align-items:center; margin-bottom:14px; }
-.sub-page-head h2 { margin:0; text-align:center; font-size:19px; }
-.sub-page-head button { width:40px; height:40px; display:grid; place-items:center; padding:0; background:#fff; border:0; border-radius:50%; }
 .settings-card { overflow:hidden; background:#fff; border:1px solid var(--line); border-radius:16px; }
 .settings-row { width:100%; min-height:72px; display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:10px; padding:14px 16px; color:var(--ink); background:#fff; border:0; border-bottom:1px solid var(--line); text-align:left; }
 .settings-row:last-child { border-bottom:0; }

@@ -1,5 +1,5 @@
 <template>
-  <div class="page">
+  <div class="page password-page">
     <div class="section-head">
       <div>
         <h2>找回密码</h2>
@@ -174,4 +174,10 @@ onMounted(refreshCaptcha)
 .success-state { text-align: center; padding: 30px 0; }
 .success-icon { font-size: 48px; margin-bottom: 16px; }
 .form-toast { position:fixed; top:calc(18px + env(safe-area-inset-top)); left:50%; z-index:1200; max-width:min(88vw,420px); padding:11px 16px; color:#fff; background:rgba(180,35,24,.96); border-radius:10px; box-shadow:0 8px 24px rgba(15,23,42,.18); transform:translateX(-50%); font-size:13px; line-height:1.5; text-align:center; pointer-events:none; }
+
+.password-page { max-width: 490px; }
+.password-page .section-head { flex-direction: row; align-items: center; }
+.section-head h2 { font-size: 20px; }
+.password-page .auth-panel { padding: var(--shop-inset); }
+.back-login-link { flex: none; color: var(--brand-primary); }
 </style>

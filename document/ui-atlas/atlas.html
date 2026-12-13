@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>灵启商城 · 界面与业务图谱</title>
+<style>
+:root{--ink:#172739;--faint:#627185;--line:#dee5ef;--blue:#2956cf;--pale:#edf3ff;--green:#087661;--paper:#fff;font:14px/1.65 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;color:var(--ink);background:#f4f6fa}
+*{box-sizing:border-box}body,h1,h2,h3,p,figure{margin:0}button,input,select{font:inherit;color:inherit}button{border:none;background:none;cursor:pointer;padding:0;text-align:left}button:focus-visible,summary:focus-visible{outline:3px solid #8bacec;outline-offset:2px}button:hover{color:var(--blue)}svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.7;flex:none}code,.num{font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;white-space:normal}strong{font-weight:650}
+header{background:white;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:3}.wrap{max-width:1450px;margin:auto;padding:0 clamp(16px,3.3vw,52px)}.top,.brand,.row,nav,.tab,.tag,.filter,.tools,.titleline,.outline,.action,.chip{display:flex;align-items:center;gap:10px}.top{min-height:72px;gap:36px;justify-content:space-between}.brand{font-size:19px;font-weight:750;letter-spacing:.02em;white-space:nowrap}.brand svg{width:34px;height:34px;stroke:none}.brand span{padding-left:14px;margin-left:3px;border-left:1px solid var(--line);font-size:14px;font-weight:500;color:var(--faint)}
+nav{align-self:stretch;gap:26px}.tab{font-weight:600;color:var(--faint);position:relative;align-self:stretch;white-space:nowrap}.tab.on{color:var(--blue)}.tab.on:after{content:'';position:absolute;bottom:0;left:0;right:0;height:3px;border-radius:4px 4px 0 0;background:var(--blue)}.top small{white-space:nowrap}
+.titleline{justify-content:space-between;margin:30px 0 22px;flex-wrap:wrap;gap:16px}h1{font-size:27px;line-height:1.36;letter-spacing:.015em;margin-bottom:6px}h2{font-size:20px;line-height:1.45}h3{font-size:15px;margin:22px 0 8px}p,small,.hint,.label{color:var(--faint)}small,.label,.hint{font-size:12px}.label{font-weight:600;letter-spacing:.04em}.tag{width:fit-content;display:inline-flex;padding:3px 9px;background:#eef2f7;color:#475a72;border-radius:6px;font-size:12px;font-weight:550;line-height:1.65}.tag.buy{color:#106555;background:#e5f5ef}.tag.sell{background:#e8efff;color:#2955bf}.tag.audit{color:#875411;background:#fff3de}.tag.ext{color:#6e4ca2;background:#f4edff}
+.tools{flex-wrap:wrap}.tools span{white-space:nowrap}.tools b{font-size:22px;margin-right:6px;font-variant-numeric:tabular-nums}.tools span+span{border-left:1px solid #d8e1ec;padding-left:16px;margin-left:6px}
+.panel{border-radius:16px;border:1px solid var(--line);background:var(--paper);box-shadow:0 2px 3px #17273903;min-width:0}.panel.pad{padding:24px}.rail{display:grid;gap:4px;padding:10px;align-content:start}.rail button{display:flex;align-items:center;gap:11px;border-radius:10px;padding:13px 12px;color:#47576f;font-weight:550;white-space:nowrap}.rail button:hover,.listitem:hover,.node:hover,.tile:hover{background:#f6f9fd}.rail button.on,.listitem.on{background:var(--pale);color:var(--blue)}.rail button.on{font-weight:700}.rail button i{width:4px;height:4px;border-radius:3px;background:currentColor;margin-left:auto}.rail .label{margin:8px 12px}
+.layout{display:grid;grid-template-columns:202px minmax(300px,.95fr) minmax(360px,1.28fr);align-items:start;gap:18px}.path{padding:20px}.path h2{margin-bottom:6px}.steps{margin-top:16px;display:grid;gap:7px}.node{position:relative;display:grid;grid-template-columns:30px 1fr auto;gap:12px;align-items:center;padding:9px 10px;border:1px solid transparent;width:100%;border-radius:11px}.node .num{background:#f1f4fa;color:#536781;width:30px;text-align:center;line-height:30px;border-radius:50%;font-weight:650;position:relative;z-index:1}.node:not(:last-child):after{content:'';position:absolute;width:1px;height:calc(100% + 10px);left:25px;top:50%;background:#dfe6ef}.node.on{border-color:#99b6ff;background:#f4f8ff;color:var(--blue)}.node.on .num{background:var(--blue);color:white}.node small{display:block;line-height:1.55;margin-top:3px}.node span b{font-size:14px}.note{padding:13px 16px;color:#4f6278;background:#f3f6fb;border-radius:10px;font-size:13px;margin-top:16px;line-height:1.8}.note strong{display:block;color:#344862;margin-bottom:2px}.node em{font-size:11px;color:#76501b;font-style:normal;margin-left:6px}
+.detail{padding:23px;position:sticky;top:91px;max-height:calc(100vh - 110px);overflow:auto;overflow-wrap:anywhere}.row{justify-content:space-between;flex-wrap:wrap}.detail h2{font-size:23px;margin:10px 0 4px}.detail .desc{margin:12px 0 0;font-size:15px;color:#33465b}.detail .file{display:block;margin-top:6px;color:#66798d}.focusbox{margin:20px 0;background:#172b46;color:#f5f8fd;padding:18px;border-radius:12px}.focusbox p,.focusbox .hint{color:#bfcee0}.focusbox code{font-size:13px}.focusbox .verb{color:#a9e4dc}.focusbox .line{margin:12px 0;border-top:1px solid #354966}.focusbox button{color:#cee2ff}.action{background:var(--blue);color:#fff;padding:9px 15px;border-radius:9px;font-weight:600;justify-content:center}.action:hover{background:#2049bb;color:white}.outline{padding:8px 12px;background:white;border:1px solid #d8e1ed;border-radius:9px;color:#334a66}.outline:hover{border-color:#86a7f4}.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{padding:6px 11px;border-radius:8px;font-weight:500;color:#506077;background:#fff;border:1px solid var(--line);font-size:13px}.chip.on{background:#223c62;border-color:#223c62;color:white}.chip i{font-style:normal;font-size:11px;opacity:.8}
+.dirs{display:grid;grid-template-columns:minmax(270px,31%) minmax(0,1fr);gap:18px;align-items:start;margin-top:16px}.filter{flex-wrap:wrap;margin:10px 0}.search{background:white;border:1px solid #cdd9e8;display:flex;align-items:center;padding:8px 12px;gap:10px;border-radius:10px;flex:1;min-width:min(100%,240px);color:#6b7b91}.search input{background:transparent;border:none;outline:none;width:100%;min-width:0;color:var(--ink)}.search:focus-within{border-color:#82a6fb;box-shadow:0 0 0 3px #dfeaff}.filter select{padding:8px;border:1px solid #cdd9e8;background:white;border-radius:10px}.list{padding:8px;min-height:160px;max-height:calc(100vh - 285px);overflow:auto;overscroll-behavior:contain}.listitem{width:100%;border-radius:10px;display:block;padding:12px 13px;overflow-wrap:anywhere}.listitem .row{gap:3px}.listitem small{display:block;font-size:12px}.listitem code{display:block;color:#647993;font-size:11px}.endpoint{display:block;width:100%;padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.endpoint small{display:block;padding-left:55px}.verb{color:#2e56b3;display:inline-block;min-width:55px;font-size:11px;font-weight:700}.verb.GET{color:#08745e}.focusbox .verb.GET{color:#93ead5}.verb.DELETE{color:#a43541}.launch{color:var(--blue);font-size:13px;font-weight:600}.question{font-size:14px;line-height:1.9}.api-link{font-size:13px;display:block;width:100%;padding:10px 0;border-bottom:1px solid #e1e8f2;text-align:left}.api-link code{display:block;color:#61738d;margin-top:4px}.empty{padding:26px;color:var(--faint)}details{margin-top:22px}summary{cursor:pointer;font-weight:600}details p{margin-top:9px}footer{padding:24px 0 30px;color:#687b94;font-size:12px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:18px}.tile{display:block;overflow:hidden;width:100%;text-align:left;transition:border-color .18s,box-shadow .18s}.tile:hover{border-color:#96b5f2;box-shadow:0 6px 20px #1727390e}.tile.wide{grid-column:span 2}.tile .img{display:flex;align-items:center;justify-content:center;aspect-ratio:3/4;background:#e6edf4;padding:20px 0;overflow:hidden}.tile.wide .img{aspect-ratio:1.55;padding:18px}.tile img{display:block;max-height:100%;max-width:100%;width:auto;height:auto;border-radius:9px;box-shadow:0 4px 16px #223c6217}.tile .row{padding:13px 16px}dialog{border:none;max-width:96vw;max-height:96vh;border-radius:16px;background:#f2f5fa;padding:0;color:var(--ink);box-shadow:0 12px 80px #0003}dialog::backdrop{background:#11233c99;backdrop-filter:blur(4px)}dialog .row{background:white;padding:12px 18px;position:sticky;top:0}dialog img{display:block;max-height:79vh;max-width:94vw;margin:auto}dialog img.zoom{max-width:none;max-height:none}dialog footer{padding:12px 18px}.preview{width:100%;background:#edf2fa;padding:16px;margin-top:18px;border-radius:12px;display:flex;align-items:center;gap:20px;justify-content:center}.preview img{max-width:66%;height:auto;max-height:240px;border-radius:6px;box-shadow:0 3px 12px #17345817}.preview small{display:block}
+@media(max-width:1120px){.top{gap:16px}.brand span,.top small{display:none}.layout{grid-template-columns:.92fr 1fr}.rail{grid-column:1/-1;display:flex;overflow:auto;padding:6px}.rail .label,.rail i{display:none}.rail button{padding:8px 11px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:800px){.top{display:block;padding-top:12px}.brand{font-size:17px}.brand svg{width:28px;height:28px}.brand span{display:inline-block}.top nav{margin-top:8px;justify-content:space-between;gap:0}.tab{padding:9px 0 12px;font-size:13px;gap:4px}.tab svg{display:none}.titleline{margin:18px 0 14px}h1{font-size:23px}.tools b{font-size:18px}.layout,.dirs{grid-template-columns:minmax(0,1fr);gap:12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.detail,.path,.panel.pad{position:static;max-height:none;padding:16px}.detail{scroll-margin-top:116px}.list{max-height:265px}.tile .img{padding:9px 0}.tile .row{padding:8px}.tile .tag{font-size:10px}.node{padding:7px}.node:not(:last-child):after{left:22px}.steps{gap:3px}.node em{display:block;margin:0}.filter .search{flex-basis:100%}.chip{padding:6px 9px}.preview{padding:10px;gap:10px}}
+@media print{header,.rail,.filter,.list,.tools,button.action,dialog{display:none}.layout,.dirs{display:block}.detail{max-height:none;position:static}.panel{break-inside:avoid}.grid{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header><div class="wrap top">
+<div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#2956cf"/><path d="M8 12l10-6 10 6-10 6zM8 16l10 6 10-6v4l-10 6-10-6z" fill="#fff"/><path d="M8 24l10 6 10-6" stroke="#8fd5ff" stroke-width="2.5"/></svg>灵启商城<span>产品图谱</span></div>
+<nav aria-label="图谱导航"></nav><small>普通商城基座　·　本地设计稿</small></div></header>
+<main class="wrap" id="content"></main>
+<div class="wrap"><footer id="foot"></footer></div><dialog id="viewer" aria-label="放大预览"></dialog>
+<script>
+const data=/*__DATA__*/null;
+const gallery=/*__GALLERY__*/[];
+
+
+const $=s=>document.querySelector(s), main=$('#content'),viewer=$('#viewer')
+const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const icons=[
+'M3 4h18v16H3z M3 10h18 M10 10v10',
+'M4 4h5v5H4z M15 15h5v5h-5z M9 6h7a2 2 0 0 1 2 2v7 M6 9v7a2 2 0 0 0 2 2h7',
+'M3 5h7l2 3h9v12H3z M7 13h10 M7 16h6',
+'M7 6l-5 6 5 6 M17 6l5 6-5 6 M14 3l-4 18',
+'M10 3a7 7 0 1 0 .01 0 M15 15l6 6',
+'M3 9h18l-2-5H5L3 9z M5 10v10h14V10 M10 20v-6h4v6',
+'M3 6h11v11H3z M14 9h4l3 4v4h-7 M7 17v2 M18 17v2',
+'M8 3L3 8l5 5 M3 8h11a6 6 0 1 1 0 12H8',
+'M3 7h18v12H3z M3 11h18 M7 15h3',
+'M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4z M14 5v3 M14 11v2 M14 16v3',
+'M3 4h18v13H9l-6 4z M8 9h8 M8 12h4',
+'M3 20h18 M5 16v-5 M12 16V4 M19 16V8',
+'M4 5h16v15H4z M4 9h16 M8 2v5 M16 2v5']
+const icon=i=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'
+const labels={mini:'微信小程序',web:'公开 H5 / App',admin:'管理后台',integrated:'一体 H5',team:'团队 H5'}
+const tabs=['界面预览','业务流程','页面目录','接口索引']
+const {pages,journeys,mappings}=data,keys=Object.keys(mappings).sort((a,b)=>mappings[a].url.localeCompare(mappings[b].url))
+const views=new Set(pages.map(p=>p.file)).size
+const used=new Set(pages.flatMap(p=>p.calls.map(c=>c.key)))
+const pageId=(channel,path)=>pages.findIndex(p=>p.channel===channel&&p.path===path)
+const srcPage=stop=>stop[1].startsWith('/')?pageId('admin',stop[1]):pageId('mini','/pages/'+stop[1]+'/index')
+const optional=p=>p?.group==='可选模块'||p?.channel==='team'||p?.channel==='integrated'
+const tags=(x,t='')=>'<span class="tag '+t+'">'+e(x)+'</span>'
+const role=r=>tags(r, r==='顾客'?'buy':r==='商家'?'sell':'audit')
+const scope=p=>p.channel==='admin'?(p.merchant&&p.platform?'商家与平台':p.merchant?'商家后台':'平台后台'):labels[p.channel]
+const btn=(id,content,cls='')=>'<button type="button" data-go="'+e(id)+'" class="'+cls+'">'+content+'</button>'
+const head=(title,sub,stats=[])=>'<div class="titleline"><div><h1>'+e(title)+'</h1><p>'+e(sub)+'</p></div><div class="tools">'+stats.map(([num,text])=>'<span><b>'+num+'</b>'+text+'</span>').join('')+'</div></div>'
+const method=k=>'<code><b class="verb '+mappings[k].verb+'">'+e(mappings[k].verb)+'</b>'+e(mappings[k].url)+'</code>'
+const pathFor=p=>'/map/'+pages.indexOf(p)
+const previews=p=>gallery.filter(a=>a.channel===p.channel&&a.path===p.path)
+const img=i=>'<img alt="'+e(gallery[i].name)+'页面预览" src="'+gallery[i].data+'">'
+function shot(p,step,actor){
+  const options=previews(p)
+  const preferred={'登记发货':'发货弹窗','手工录单':'发货弹窗','批量发货':'商家订单','审核与处理':'通过售后','未发货处理':'售后操作','人工退款':'订单管理'}[step]
+  const roleName=actor==='商家'?'商家后台':'平台后台'
+  const pic=options.find(a=>a.name===preferred)||options.find(a=>a.label===roleName)||options[0]
+  if(!pic)return ''
+  const caption=p.channel==='admin'?pic.label+' · '+pic.name:pic.name
+  return btn('view'+gallery.indexOf(pic),img(gallery.indexOf(pic))+'<span><strong>'+e(caption)+'</strong><small>点击放大页面示例</small></span>','preview')
+}
+const note=(label,text)=>'<div class="note"><strong>'+e(label)+'</strong>'+e(text)+'</div>'
+const hint='<small>按源码关联，含按条件触发的接口。接口可见不代表账号有操作权限。</small>'
+const menu=(groups,current,link)=>'<div class="chips">'+Object.entries(groups).map(([id,txt])=>btn(link+id,txt,'chip '+(id===current?'on':''))).join('')+'</div>'
+const crumb=(p)=>'<div class="row">'+tags(scope(p),p.channel==='admin'?'sell':'buy')+(optional(p)?tags('可选模块','ext'):'')+tags(p.guard)+'</div><h2>'+e(p.title)+'</h2><code>'+e(p.path)+'</code>'
+// Keep offscreen dashboard images compressed on phones until they approach the viewport.
+const loader=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
+  for (const {target,isIntersecting} of entries) if(isIntersecting){
+    target.src=gallery[Number(target.dataset.pic)].data
+    loader.unobserve(target)
+  }
+},{rootMargin:'800px'})
+const thumb=i=>loader?'<img alt="'+e(gallery[i].name)+'预览" data-pic="'+i+'">':img(i)
+function renderGallery(type) {
+  const visible = a=> type==='core'? !optional(pages[pageId(a.channel,a.path)]) : type==='extra'? ['team','integrated'].includes(a.channel) : type==='all'||type===a.channel
+  main.innerHTML=head('界面预览','以下为模拟数据。小程序采用模板模拟，H5 和后台为本地浏览器截图。点击放大或查看页面逻辑。',[[gallery.filter(visible).length,'张预览'],[views,'份页面源码']])+
+  menu({core:'商城主流程',mini:'微信小程序',web:'公开 H5',admin:'商家与平台',...(gallery.some(a=>a.channel==='team'||a.channel==='integrated')?{extra:'团队与一体 H5'}:{}),all:'全部含可选模块'},type,'/gallery/')+
+  '<div class="filter"><label class="search">'+icon(4)+'<input type="search" id="gallerySearch" aria-label="搜索界面" placeholder="按页面名称、角色或操作查找界面"></label><small id="hits" aria-live="polite"></small></div>'+
+  '<div class="grid">'+gallery.map((a,i)=>visible(a)?btn('view'+i,'<div class="img">'+thumb(i)+'</div><div class="row"><strong>'+e(a.name)+'</strong>'+tags((optional(pages[pageId(a.channel,a.path)])?'可选 · ':'')+(a.label||labels[a.channel]))+'</div>','panel tile '+(a.channel==='admin'?'wide':'')):'').join('')+'</div>'
+  if(loader) for(const img of main.querySelectorAll('[data-pic]'))loader.observe(img)
+  const tiles=[...main.querySelectorAll('.tile')].map(tile=>{
+    const a=gallery[Number(tile.dataset.go.slice(4))],p=pages[pageId(a.channel,a.path)]
+    return [tile,[a.name,a.label,p.title,p.path,p.group,p.action].join(' ').toLowerCase()]
+  })
+  $('#gallerySearch').oninput=event=>{
+    const q=event.target.value.trim().toLowerCase()
+    let count=0
+    for(const [tile,terms] of tiles){
+      const show=terms.includes(q)
+      tile.style.display=show?'':'none'
+      if(show)count++
+    }
+    $('#hits').textContent=q?(count?'匹配 '+count+' 张':'没有匹配的界面，请换个关键词或分类'):''
+  }
+}
+function showPic(i){
+  const p=gallery[i], id=pageId(p.channel,p.path)
+  viewer.innerHTML='<div class="row"><b>'+e(p.name)+'</b>'+btn('close','关闭 ×','outline')+'</div>'+img(i)+'<footer class="row">'+
+   '<div>'+e(p.channel==='mini'?'模板模拟，非微信真机':'本地浏览器模拟数据')+'</div><div class="chips">'+btn('zoom','原始大小','chip')+btn('/map/'+id,'查看页面逻辑 →','chip')+'</div></footer>'
+  viewer.showModal()
+}
+function flow(i,s){
+  const [name,desc,check,steps]=journeys[i],stop=steps[s],p=pages[srcPage(stop)],k=stop[4],api=mappings[k],call=p.calls.find(c=>c.key===k)
+  const prev=$('.rail')?.scrollLeft||0
+  main.innerHTML=head('业务流程','点选节点查看页面和接口。带分支标记的操作按实际情况选择。',[[journeys.length,'条流程'],[steps.length,'个节点']])+
+   '<div class="layout"><div class="rail panel"><div class="label">按任务查看</div>'+journeys.map((j,n)=>btn('/flow/'+n+'/0',icon([5,1,12,6,7,8,9,10,11,8][n])+j[0]+(i===n?'<i></i>':''),i===n?'on':'')).join('')+'</div>'+
+   '<section class="panel path"><h2>'+e(name)+'</h2><p>'+e(desc)+'</p><div class="steps">'+steps.map(([r,url,act,text,,branch],n)=>btn('/flow/'+i+'/'+n,
+   '<span class="num">'+String(n+1).padStart(2,'0')+'</span><span><b>'+e(act)+'</b>'+(branch?'<em>'+e(branch)+'</em>':'')+'<small>'+e(text)+'</small></span>'+role(r),'node '+(n===s?'on':''))).join('')+'</div>'+note('核对要点',check)+'</section>'+
+   '<section class="panel detail">'+crumb(p)+'<p class="desc">'+e(stop[3])+'</p>'+shot(p,stop[2],stop[0])+
+   '<div class="focusbox"><div class="row"><span class="hint">此步骤的关键请求</span>'+btn('/api/'+keys.indexOf(k),'查看接口 ↗','launch')+'</div>'+method(k)+'<div class="line"></div><p class="hint">前端调用</p><code>'+e(call.name||p.title)+'</code><p class="hint">服务端处理</p><code>'+e(api.controller+'.'+api.method)+'</code></div>'+
+   '<div class="row">'+btn(pathFor(p),'本页全部接口 · '+p.calls.length,'outline')+btn('/flow/'+i+'/'+((s+1)%steps.length),s===steps.length-1?'回到起点':'下一节点 →','action')+'</div></section></div>'
+  $('.rail').scrollLeft=prev
+}
+const matches=(p)=>pages.map((x,i)=>({x,i})).filter(({x})=>x.channel===p.channel&&p.links.some(link=>x.path===link||x.path.includes('/:')&&link===x.path.split(':')[0]))
+function pageInfo(p) {
+  const links=matches(p), shots=previews(p)
+  const shared=!shots.length&&!(p.channel==='team'&&p.path==='/register')?pages.filter(q=>q.file===p.file).flatMap(previews):[]
+  const routeFlows=journeys.flatMap((j,i)=>{const n=j[3].findIndex(s=>srcPage(s)===pages.indexOf(p));return n===-1?[]:[btn('/flow/'+i+'/'+n,j[0]+' ↗','chip')]})
+  const same=pages.filter(x=>x.file===p.file&&x!==p)
+  return crumb(p)+'<p class="desc">'+e(p.action)+'</p>'+note('验收时核对',p.check)+
+   (p.path==='/shop/orders'?note('操作权限','订单路由需要 shop:order，售后处理另检 shop:aftersale，财务明细另检 finance:read。商家只看本店子单，人工退款仅限获授权的平台人员。'):'')+
+   (shots.length?'<h3>查看界面</h3><div class="chips">'+shots.map(a=>btn('view'+gallery.indexOf(a),e(a.label+' · '+a.name)+' ↗','chip')).join('')+'</div>':'')+
+   (shared.length?'<h3>共用组件预览</h3><div class="chips">'+shared.map(a=>btn('view'+gallery.indexOf(a),e(a.label+' · '+a.name)+' ↗','chip')).join('')+'</div><small>示例来自复用同一组件的入口，导航与可用操作由实际入口决定。</small>':'')+
+   (routeFlows.length?'<h3>相关业务流程</h3><div class="chips">'+routeFlows.join('')+'</div>':'')+
+   (links.length?'<h3>源码引用的相关页面</h3><div class="chips">'+links.map(({x})=>btn(pathFor(x),e(x.title),'chip')).join('')+'</div>':'')+
+   '<h3>页面源码</h3><code class="file">'+e(p.file)+'</code>'+
+   (same.length?'<div class="chips">'+same.map(x=>btn(pathFor(x),e(labels[x.channel]+' · '+x.path),'chip')).join('')+'</div>':'')+
+   '<h3>关联请求 · '+p.calls.length+'</h3>'+hint+
+   (p.calls.length?p.calls.map(c=>btn('/api/'+keys.indexOf(c.key),method(c.key)+'<small>'+e((c.via?'关联组件或工具 · ':'')+c.name+' → '+mappings[c.key].controller+'.'+mappings[c.key].method)+'</small>','endpoint')).join(''):note('页面说明','未发现静态可识别的业务请求，可能由路由、公共框架、配置文件或外部服务处理。'))+shot(p)
+}
+function callbackLink(key,label){
+  if(!mappings[key])return ''
+  return '<h3>相关渠道回调</h3>'+btn('/api/'+keys.indexOf(key),method(key)+'<small>'+e(label)+'由渠道异步发送，页面通过查单核实结果。</small>','endpoint')
+}
+function apiInfo(k){
+  const api=mappings[k],linked=pages.filter(p=>p.calls.some(c=>c.key===k))
+  const refs = new Map()
+  for(const p of linked)for(const c of p.calls)if(c.key===k)refs.set(c.src+':'+c.line,c)
+  const branch= /notify|callbacks|receipts/.test(k)?'此类接口可能由外部渠道调用，不能凭前端页面判断是否已配置。':'可能涉及公共框架、历史兼容、独立业务或动态调用，不能据此判断为废弃接口。'
+  return '<div class="row">'+tags('服务端接口','sell')+tags(linked.length+' 个关联入口')+'</div><div class="focusbox">'+method(k)+'<div class="line"></div><code>'+e(api.controller+'.'+api.method)+'</code></div>'+(api.summary?'<p class="desc">'+e(api.summary)+'</p>':'')+
+   (['POST /shop/pay/wechat/create','GET /shop/pay/wechat/query'].includes(k) ? callbackLink('POST /shop/pay/wechat/notify','微信支付通知') :
+    ['/return-received','/unshipped-refund','/refund'].some(part=>k.endsWith(part)) ? callbackLink('POST /shop/pay/wechat/refund-notify','微信退款通知') : '')+
+   (api.input?.length?'<h3>入参</h3>'+api.input.map(x=>'<code class="file">'+e(x.kind+' · '+x.type+' '+x.name)+'</code>').join(''):'')+
+   (api.response?'<h3>返回类型</h3><code>'+e(api.response)+'</code>':'')+
+   '<h3>控制器定位</h3><code>'+e(data.java+'/'+api.controller+'.java:'+api.line)+'</code>'+
+   (api.services.length?'<h3>方法中识别到的服务调用</h3>'+api.services.map(x=>'<code class="file">'+e(x)+'()</code>').join(''):'')+
+   (linked.length?'<h3>前端请求位置</h3>'+[...refs].map(([src,c])=>'<div class="api-link"><b>'+e(c.name||'请求封装')+'</b><code>'+e(src)+'</code>'+(c.fields.length?'<small>显式字段名　'+e(c.fields.join(' · '))+'</small>':'')+'</div>').join('')+
+   '<h3>查看关联页面</h3><div class="chips">'+linked.map(p=>btn(pathFor(p),e(labels[p.channel]+' · '+p.title),'chip')).join('')+'</div>':note('没有直接关联到页面',branch))
+}
+function directory(api,selected) {
+  const source=api?keys:pages
+  const counts=ch=>pages.filter(p=>p.channel===ch).length
+  const methods=['GET','POST','PUT','DELETE','PATCH'].filter(m=>keys.some(k=>k.startsWith(m+' ')))
+  const groups=api?{all:'全部接口',used:'页面关联',unbound:'其他服务端入口'}:{all:'全部页面',mini:'小程序 '+counts('mini'),web:'公开 H5 '+counts('web'),merchant:'商家',platform:'平台',integrated:'一体 H5 '+counts('integrated'),team:'团队 H5 '+counts('team')}
+  const cats=api?methods:[...new Set(pages.map(p=>p.group))]
+  const old=document.querySelector('[data-directory="'+api+'"]')
+  if(!old){
+    main.innerHTML=(api?head('接口索引','按请求方法、路径或处理函数反查。路径相对服务地址，花括号表示变量。',[[used.size,'页面关联'],[keys.length,'服务端映射']]):head('页面目录','一份页面源码可被多个入口复用。商家和平台可能共用同一页面。',[[pages.length,'个入口'],[views,'份源码']]))+
+     '<div data-directory="'+api+'" class="chips">'+Object.entries(groups).map(([id,text])=>btn('filter'+id,text,'chip '+(id==='all'?'on':''))).join('')+'</div>'+
+     '<div class="filter"><label class="search">'+icon(4)+'<input id="search" type="search" aria-label="搜索" placeholder="'+(api?'查找路径、控制器、方法或页面名':'查找页面、操作、路径或接口')+'"></label><select aria-label="过滤类别"><option value="">'+(api?'所有方法':'所有业务')+'</option>'+cats.map(c=>'<option>'+e(c)+'</option>').join('')+'</select><small id="count"></small></div>'+
+     '<div class="dirs"><div class="panel list"></div><section class="panel detail"></section></div>'+
+     (api?'':'<details class="panel pad"><summary>跳转与兼容地址 · '+data.redirects.length+'</summary>'+data.redirects.map(r=>'<p>'+e(labels[r.channel])+'　<code>'+e(r.path+' → '+r.to)+'</code></p>').join('')+'</details>')
+  }
+  const list=$('.list'), detail=$('.detail'), search=$('input'),select=$('select')
+  function filter(index) {
+    const chip=$('[data-directory] .on').dataset.go.slice(6),q=search.value.trim().toLowerCase(),cat=select.value
+    const ids=[]
+    source.forEach((x,i)=>{
+      const a=api?mappings[x]:x
+      if(cat && (api?a.verb:a.group)!==cat)return
+      if(chip!=='all' && (api?used.has(x)!==(chip==='used'):['merchant','platform'].includes(chip)?!x[chip]:a.channel!==chip))return
+      if(q && !(api?JSON.stringify(a)+' '+pages.filter(p=>p.calls.some(c=>c.key===x)).map(p=>p.title).join(' '):JSON.stringify(x)).toLowerCase().includes(q))return
+      ids.push(i)
+    })
+    if(!ids.includes(index))index=ids[0]
+    const prev=list.scrollTop
+    list.innerHTML=ids.map(i=>{const item=source[i];return btn((api?'/api/':'/map/')+i,api?method(item)+'<small>'+e(mappings[item].method)+'</small>':'<div class="row"><strong>'+e(item.title)+'</strong><small>'+e(scope(item))+'</small></div><code>'+e(item.path)+'</code>','listitem '+(i===index?'on':''))}).join('')||'<div class="empty">没有匹配结果</div>'
+    list.scrollTop=prev
+    $('#count').textContent=ids.length+' 项'
+    detail.innerHTML=index===undefined?'<p>可清除搜索词或切换类别。</p>':api?apiInfo(source[index]):pageInfo(source[index])
+    detail.scrollTop=0
+    const active=list.querySelector('.on')
+    if(active){const delta=active.getBoundingClientRect().top-list.getBoundingClientRect().top;if(delta<0||delta+active.offsetHeight>list.clientHeight)list.scrollTop+=delta-24}
+  }
+  search.oninput=select.onchange=()=>filter(-1)
+  document.querySelectorAll('[data-directory] .chip').forEach(b=>b.onclick=()=>{$('[data-directory] .on').classList.remove('on');b.classList.add('on');filter(-1)})
+  if(old){
+    if(!list.querySelector('[data-go="/'+(api?'api':'map')+'/'+selected+'"]')){search.value=select.value='';$('[data-directory] .on').classList.remove('on');$('[data-directory] .chip').classList.add('on')}}
+  filter(selected)
+}
+const names=['gallery','flow','map','api']
+function render() {
+  loader?.disconnect()
+  let [,type,arg,step]=location.hash.slice(1).split('/')
+  if(!type && gallery.length) type='gallery'
+  const idx=names.indexOf(type)
+  if(idx<0||(!gallery.length&&idx===0)){type='flow';arg='0';step='0'}
+  $('nav').innerHTML=tabs.map((t,i)=>i===0&&!gallery.length?'':btn('/'+names[i],icon(i)+t,'tab '+(names[i]===type?'on':''))).join('')
+  const i=Number(arg)||0,n=Number(step)||0
+  if(type==='flow')flow(journeys[i]?i:0,journeys[i]?.[3][n]?n:0)
+  else if(type==='gallery')renderGallery(['admin','mini','web','extra','all'].includes(arg)?arg:'core')
+  else directory(type==='api',i)
+  if(innerWidth<=800&&arg!==undefined&&type!=='gallery'&&(type!=='flow'||n>0))$('.detail').scrollIntoView({block:'start'})
+  else if(!arg||type==='gallery'||(type==='flow'&&n===0))window.scrollTo(0,0)
+}
+document.addEventListener('click',event=>{
+  const dest=event.target.closest('[data-go]')?.dataset.go
+  if(!dest||dest.startsWith('filter'))return
+  if(dest.startsWith('view'))return showPic(Number(dest.slice(4)))
+  if(dest==='zoom'){const zoom=viewer.querySelector('img').classList.toggle('zoom');event.target.textContent=zoom?'适应窗口':'原始大小';return}
+  viewer.close()
+  if(dest==='close')return
+  if(location.hash==='#'+dest)render();else location.hash=dest
+})
+window.addEventListener('hashchange',render)
+$('#foot').innerHTML='<details><summary>查看范围和读图说明</summary><p>普通商城基座 '+e(data.versions[0])+' · 小程序包 '+e(data.versions[1])+'。版本号来自本地源码，不代表线上版本。目录保留同一仓库的可选模块与兼容地址，独立邀请版及客户项目不在本图中。</p><p>入口来自小程序注册表和 Vue 路由。订单步骤以微信小程序为例，H5 以自身支付方式为准。页面关联含静态导入、组件和工具可能触发的请求，不等同于每次都会执行。页面跳转只列可静态识别的引用。商家、平台筛选按工作区和路由，实际执行还要检查岗位权限、业务开关、数据归属和当前状态。</p><p>微信端用 wx.request 和当前会话，H5、后台使用 Axios 与服务端会话。后台请求通常以 /api 为前缀。控制器按方法和路径形状匹配，含路径别名。未关联的映射可能由渠道回调、公共框架或其他调用方使用。图谱不发送请求，也不执行真实交易。预览展示的是页面示例，同一页面在不同角色下的操作权限可能不同。</p></details>'
+render()
+</script></body></html>

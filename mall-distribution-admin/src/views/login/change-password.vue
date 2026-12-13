@@ -80,5 +80,5 @@ const submit = async () => {
 </script>
 
 <style scoped>
-.password-page{min-height:100vh;display:grid;place-items:center;padding:32px;background:#eef3f9}.password-card{width:min(520px,100%);border-radius:16px}.password-card h1{margin:0;color:#1f2937;font-size:24px}.password-card p{margin:8px 0 0;color:#667085;line-height:1.65}.password-form{margin-top:22px}.submit{width:100%;margin-top:8px}
+.password-page{min-height:100vh;display:grid;place-items:center;padding:18px;background:var(--admin-bg)}.password-card{width:min(490px,100%);border-radius:16px;box-shadow:var(--admin-panel-shadow);--el-card-padding:24px}.password-card h1{margin:0;color:var(--admin-text);font-size:21px}.password-card p{margin:8px 0 0;color:#667085;line-height:1.65}.password-form{margin-top:22px}.submit{width:100%;margin-top:8px}
 </style>

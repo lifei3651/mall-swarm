@@ -50,10 +50,8 @@ onMounted(async () => {
 
 <style scoped>
 .team-page { width:min(680px,calc(100% - 28px)); }
-.sub-page-head { display:grid; grid-template-columns:40px 1fr 40px; align-items:center; margin-bottom:14px; }
-.sub-page-head h2 { margin:0; text-align:center; font-size:19px; }.sub-page-head button{width:40px;height:40px;display:grid;place-items:center;padding:0;background:#fff;border:0;border-radius:50%}
 .locked-state { min-height:340px; border:0; border-radius:16px; }.locked-state h3,.locked-state p{margin:0}
-.performance-hero { padding:23px; color:#fff; background:linear-gradient(135deg,#396bd6,#233d91); border-radius:19px; box-shadow:0 12px 28px rgba(35,61,145,.2); }.performance-hero span{color:rgba(255,255,255,.78);font-size:13px}.performance-hero strong{display:block;margin:10px 0 8px;font-size:34px}.performance-hero p{margin:0;color:rgba(255,255,255,.7);font-size:12px}
+.performance-hero { padding:23px; color:#fff; background:var(--shop-feature-bg); border-radius:19px; box-shadow:0 12px 28px rgba(35,61,145,.2); }.performance-hero span{color:rgba(255,255,255,.78);font-size:13px}.performance-hero strong{display:block;margin:10px 0 8px;font-size:34px}.performance-hero p{margin:0;color:rgba(255,255,255,.7);font-size:12px}
 .month-performance-card { margin-top:12px; padding:20px; background:#fff; border-radius:16px; }.month-performance-card span,.month-performance-card strong{display:block}.month-performance-card span{color:var(--muted);font-size:13px}.month-performance-card strong{margin-top:9px;font-size:26px}.month-performance-card p{margin:10px 0 0;color:var(--muted);font-size:12px;line-height:1.6}
 .page-error{padding:12px 14px;color:#b42318;background:#fff1f0;border-radius:10px}
 @media(max-width:560px){.team-page{padding-top:10px}}

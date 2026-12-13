@@ -69,13 +69,13 @@ onBeforeUnmount(() => { disposed = true; sequence++ })
 </script>
 
 <style scoped>
-.order-review-page { min-height:100vh; padding:16px 16px calc(32px + env(safe-area-inset-bottom)); background:#f5f6f7; color:#20242e; }
+.order-review-page { min-height:100vh; padding:16px 16px calc(32px + env(safe-area-inset-bottom)); background:var(--shop-page-bg); color:var(--ink); }
 header { display:flex; align-items:center; gap:16px; margin-bottom:20px; } h1 { font-size:18px; margin:0; } h2 { font-size:16px; margin:0 0 16px; }
-button { border:0; cursor:pointer; border-radius:8px; padding:12px 16px; background:#fff; color:inherit; } button:disabled { opacity:.55; cursor:default; }
+button { border:0; cursor:pointer; border-radius:var(--shop-control-radius); padding:12px 16px; background:#fff; color:inherit; } button:disabled { opacity:.55; cursor:default; }
 header button { font-size:28px; line-height:24px; }
 .review-card,.state { padding:20px; border-radius:12px; background:#fff; line-height:1.6; }
-.ratings { display:flex; gap:6px; margin-bottom:20px; } .ratings button { flex:1; min-width:0; padding:12px 0; background:#f5f6f7; } .ratings .selected { background:var(--brand-soft,#fde8ed); color:var(--brand,#e7193f); }
-label { display:block; font-size:14px; margin-bottom:12px; } textarea { box-sizing:border-box; width:100%; min-height:150px; resize:vertical; border:0; border-radius:8px; padding:12px; background:#f5f6f7; font:inherit; }
-.count { text-align:right; font-size:12px; color:#6b7280; } .submit { width:100%; background:var(--brand,#e7193f); color:#fff; } .back { width:100%; margin-top:16px; }
-.notice-overlay { position:fixed; inset:0; z-index:1000; background:#0006; display:grid; place-items:center; padding:24px; } .notice-overlay section { width:100%; max-width:320px; box-sizing:border-box; padding:24px; border-radius:16px; background:#fff; } .notice-overlay p { overflow-wrap:anywhere; line-height:1.6; } .notice-overlay button { width:100%; background:#f5f6f7; }
+.ratings { display:flex; gap:6px; margin-bottom:20px; } .ratings button { flex:1; min-width:0; padding:12px 0; background:var(--shop-page-bg); } .ratings .selected { background:var(--brand-primary-soft); color:var(--brand-primary); }
+label { display:block; font-size:14px; margin-bottom:12px; } textarea { box-sizing:border-box; width:100%; min-height:150px; resize:vertical; border:0; border-radius:var(--shop-control-radius); padding:12px; background:var(--shop-page-bg); font:inherit; }
+.count { text-align:right; font-size:12px; color:var(--muted); } .submit { width:100%; background:var(--brand-primary); color:#fff; } .back { width:100%; margin-top:16px; }
+.notice-overlay { position:fixed; inset:0; z-index:1000; background:#0006; display:grid; place-items:center; padding:24px; } .notice-overlay section { width:100%; max-width:320px; box-sizing:border-box; padding:24px; border-radius:16px; background:#fff; } .notice-overlay p { overflow-wrap:anywhere; line-height:1.6; } .notice-overlay button { width:100%; background:var(--shop-page-bg); }
 </style>

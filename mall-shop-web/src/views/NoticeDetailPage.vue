@@ -62,6 +62,9 @@ onMounted(fetchNotice)
 
 .detail-panel {
   max-width: 720px;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+  padding: var(--shop-inset);
 }
 
 .detail-title {
@@ -76,7 +79,7 @@ onMounted(fetchNotice)
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 24px;
+  margin-bottom: 16px;
 }
 
 .detail-time {
@@ -90,8 +93,7 @@ onMounted(fetchNotice)
   color: var(--text);
   white-space: pre-wrap;
   word-break: break-word;
-  padding: 20px;
-  background: var(--card, #fff);
-  border-radius: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
 </style>

@@ -52,8 +52,8 @@ onUnmounted(() => {
   align-items: center;
   gap: 10px;
   padding: 10px 16px;
-  background: linear-gradient(135deg, #fff7ed, #fef3c7);
-  border-radius: 10px;
+  background: var(--brand-primary-soft);
+  border-radius: var(--shop-control-radius);
   margin-bottom: 16px;
   font-size: 13px;
   cursor: pointer;

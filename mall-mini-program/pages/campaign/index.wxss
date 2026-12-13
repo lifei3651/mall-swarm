@@ -1,8 +1,8 @@
-.campaign-card { overflow: hidden; margin-bottom: 24rpx; }
+.campaign-card { overflow: hidden; margin-bottom: var(--space-section); }
 .campaign-cover { display: block; width: 100%; height: 320rpx; }
-.campaign-copy { padding: 28rpx; font-size: 26rpx; line-height: 1.6; overflow-wrap: anywhere; }
+.campaign-copy { padding: var(--inset); font-size: 26rpx; line-height: 1.6; overflow-wrap: anywhere; }
 .campaign-title { font-size: 34rpx; font-weight: 600; margin-bottom: 12rpx; }
-.campaign-copy .product-price { margin: 16rpx 0; }
+.campaign-copy .product-price { margin: 18rpx 0; font-size: 40rpx; font-variant-numeric: tabular-nums; }
 .campaign-copy .muted { margin-bottom: 12rpx; font-size: 23rpx; overflow-wrap: anywhere; }
 .campaign-copy choice-sheet { margin: 20rpx 0; }
 .campaign-copy button { width: 100%; }

@@ -1,27 +1,31 @@
 :root {
   color-scheme: light;
-  font-family: Inter, "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
-  color: #18202a;
-  background: #f5f7f6;
+  font-family: -apple-system, BlinkMacSystemFont, Inter, "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+  color: #182534;
+  background: #f4f6f9;
   --teal: #0f766e;
   --teal-dark: #0b4f4a;
   --coral: #e85d43;
   --amber: #f5a524;
-  --ink: #18202a;
-  --muted: #6b7280;
-  --line: #dfe7e2;
-  --surface: #ffffff;
-  --soft: #eef5f2;
-  --text: #18202a;
+  --ink: #182534;
+  --muted: #667385;
+  --line: #e8ecf1;
+  --surface: var(--card-bg, #fff);
+  --soft: #f0f3f8;
+  --text: #182534;
   --accent: #0f766e;
   --white: #ffffff;
-  --bg: #f5f7f6;
+  --bg: #f4f6f9;
   --card: #ffffff;
   --brand-primary: #e7193f;
   --brand-primary-dark: #bd1434;
   --brand-primary-soft: #fff1f3;
-  --shop-card-radius: 13px;
-  --shop-control-radius: 10px;
+  --shop-card-radius: 16px;
+  --shop-control-radius: 12px;
+  --shop-media-radius: 10px;
+  --shop-inset: clamp(14px, 3vw, 22px);
+  --shop-dock-shadow: 0 -2px 12px rgba(24,37,52,.055);
+  --shop-scrim: rgba(17,29,46,.42);
   --shop-control-height: 44px;
   --shop-action-height: 28px;
   --shop-action-font-size: 13px;
@@ -29,9 +33,9 @@
   --shop-section-gap: 14px;
   --shop-danger: #b42318;
   --shop-danger-soft: #fff1f0;
-  --shop-page-bg: #f5f6f7;
+  --shop-page-bg: #f4f6f9;
   --shop-header-bg: rgba(255,255,255,.97);
-  --shop-card-shadow: 0 10px 26px rgba(29,37,43,.08);
+  --shop-card-shadow: 0 2px 9px rgba(24,37,52,.045);
 }
 
 * {
@@ -110,8 +114,8 @@ button {
   align-items: center;
   gap: 22px;
   padding: 0 max(20px, calc((100vw - 1180px) / 2));
-  background: rgba(255, 255, 255, 0.92);
-  border-bottom: 1px solid rgba(223, 231, 226, 0.88);
+  background: var(--shop-header-bg);
+  border-bottom: 1px solid var(--line);
   backdrop-filter: blur(14px);
 }
 
@@ -286,8 +290,9 @@ main {
   height: 42px;
   padding: 0 14px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: white;
+  border-radius: var(--shop-control-radius);
+  background: var(--surface);
+  color: var(--ink);
   outline: none;
 }
 
@@ -295,7 +300,7 @@ main {
 .field:focus,
 .textarea:focus {
   border-color: var(--teal);
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+  box-shadow: 0 0 0 3px var(--brand-primary-soft);
 }
 
 .chip-row {
@@ -424,7 +429,7 @@ main {
 }
 
 .btn.primary:hover {
-  background: color-mix(in srgb, var(--shop-button-bg, var(--teal)) 84%, #000 16%);
+  filter: brightness(.94);
 }
 
 .btn.secondary, .ui-button--secondary, .ui-button--assist {
@@ -515,7 +520,7 @@ main {
 .ui-copy-action { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: none; width: auto !important; min-width: 0 !important; min-height: 26px !important; height: 26px !important; margin: 0; padding: 0 3px !important; color: var(--brand-primary); background: transparent !important; border: 0 !important; border-radius: 0 !important; font-size: 11px !important; font-weight: 700; line-height: 26px !important; text-decoration: none; white-space: nowrap !important; box-shadow: none !important; cursor: pointer; }
 
 /* Shared order card: one hierarchy for header, real item snapshots, logistics, amount and actions. */
-.ui-order-card { padding: 10px 12px; }
+.ui-order-card { padding: 12px 14px; min-width: 0; }
 .ui-order-header,
 .ui-order-heading,
 .ui-order-product,
@@ -529,19 +534,19 @@ main {
 .ui-order-status { max-width: 42%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ui-order-status.is-active { color: var(--brand-primary) !important; background: var(--brand-primary-soft) !important; }
 .ui-order-status.is-cancelled { color: #7b8492 !important; background: #f0f2f4 !important; }
-.ui-order-status.is-completed { color: #596562 !important; background: #eef3f1 !important; }
+.ui-order-status.is-completed { color: #266355 !important; background: #eaf6f2 !important; }
 .ui-order-products { border-bottom: 1px solid var(--line); }
-.ui-order-product { align-items: stretch; gap: 9px; min-height: 99px; padding: 9px 0; color: var(--ink); border-bottom: 1px solid var(--line); }
+.ui-order-product { align-items: stretch; gap: 9px; min-height: 99px; padding: 12px 0; color: var(--ink); border-bottom: 1px solid var(--line); }
 .ui-order-product:last-child { border-bottom: 0; }
-.ui-order-product > img { flex: none; width: 84px; height: 84px; object-fit: cover; border-radius: 7px; background: #eef0f3; }
+.ui-order-product > img { flex: none; width: 84px; height: 84px; object-fit: cover; border-radius: var(--shop-media-radius); background: #eef0f3; }
 .ui-order-product-copy { display: flex; flex: 1; flex-direction: column; justify-content: space-between; min-width: 0; overflow: hidden; }
 .ui-order-product-name { display: -webkit-box; overflow: hidden; color: var(--ink); font-size: 15px; font-weight: 700; line-height: 19px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.ui-order-product-spec, .ui-order-product-prices { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; color: #8a929f; font-size: 12px; line-height: 16px; }
+.ui-order-product-spec, .ui-order-product-prices { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; color: var(--muted); font-size: 12px; line-height: 16px; }
 .ui-order-product-spec > :first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ui-order-product-spec > :last-child, .ui-order-product-prices > :last-child { flex: none; white-space: nowrap; }
 .ui-order-service-tags { display: flex; gap: 4px; min-height: 16px; overflow: hidden; }
 .ui-order-service-tags > span { flex: none; padding: 1px 5px; border-radius: 3px; color: var(--shop-danger); background: var(--shop-danger-soft); font-size: 11px; line-height: 15px; white-space: nowrap; }
-.ui-order-product-prices { color: #6e7683; }
+.ui-order-product-prices { color: var(--muted); flex-wrap: wrap; }
 .ui-order-product-prices .ui-price { font-size: 14px; }
 .ui-order-logistics { justify-content: space-between; gap: 8px; min-height: 32px; color: var(--muted); border-bottom: 1px solid var(--line); font-size: 11px; }
 .ui-order-logistics > :first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -549,7 +554,7 @@ main {
 .ui-order-summary { justify-content: space-between; gap: 9px; min-height: 36px; color: var(--muted); border-bottom: 1px solid var(--line); font-size: 11px; }
 .ui-order-summary > span:last-child { display: inline-flex; align-items: baseline; gap: 5px; color: #687180; white-space: nowrap; }
 .ui-order-summary .ui-price { font-size: 16px; }
-.ui-order-actions { flex-wrap: nowrap; justify-content: flex-end; gap: 6px; padding-top: 8px; overflow: hidden; }
+.ui-order-actions { flex-wrap: nowrap; justify-content: flex-end; gap: 6px; padding-top: 10px; overflow-x: auto; scrollbar-width: none; }
 @media (max-width: 340px) {
   .ui-order-actions { gap: 4px; }
   .ui-order-actions .ui-order-action { min-height: 26px !important; height: 26px !important; padding: 0 6px !important; font-size: 12px !important; }
@@ -632,10 +637,12 @@ main {
 }
 
 .panel {
-  background: white;
+  min-width: 0;
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 18px;
+  border-radius: var(--shop-card-radius);
+  box-shadow: var(--shop-card-shadow);
+  padding: var(--shop-inset);
 }
 
 .panel h2,
@@ -721,13 +728,14 @@ main {
 .textarea {
   width: 100%;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: white;
+  border-radius: var(--shop-control-radius);
+  background: var(--surface);
+  color: var(--ink);
   outline: none;
 }
 
 .field {
-  height: 42px;
+  height: var(--shop-control-height);
   padding: 0 12px;
 }
 
@@ -745,8 +753,10 @@ main {
   color: var(--muted);
   background: white;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--shop-card-radius);
   padding: 28px;
+  align-content: center;
+  gap: 10px;
 }
 
 .toast {
@@ -880,7 +890,8 @@ main {
   .bottom-nav {
     position: relative;
     z-index: 30;
-    height: calc(52px + env(safe-area-inset-bottom));
+    height: calc(56px + env(safe-area-inset-bottom));
+    box-shadow: var(--shop-dock-shadow);
     padding-bottom: env(safe-area-inset-bottom);
     display: grid;
     grid-template-columns: repeat(var(--bottom-nav-columns, 4), 1fr);
@@ -989,8 +1000,132 @@ main {
     width: 64px;
     height: 64px;
   }
+}
 
-  .cart-item > :last-child {
-    grid-column: 1 / -1;
+/* Shared focus, typography and media rules for browser and native shells. */
+:root {
+  accent-color: var(--brand-primary);
+  -webkit-text-size-adjust: 100%;
+}
+:is(input, textarea) { caret-color: var(--brand-primary); }
+:is(button, a, [role="button"]):focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+button:disabled { cursor: not-allowed; }
+:is(.btn, .ui-utility-button, .ui-button--secondary, .ui-button--assist, .main-action) {
+  transition: filter .15s ease, transform .15s ease;
+}
+:is(.btn, .ui-utility-button, .ui-button--secondary, .ui-button--assist, .main-action):active:not(:disabled) {
+  transform: translateY(1px);
+  filter: brightness(.95);
+}
+:is(.price, .ui-price, .quantity, .summary-row, .balance-card, .wallet-card, .metric, .metric-card) {
+  font-variant-numeric: tabular-nums;
+}
+@supports (justify-content: safe flex-end) {
+  .orders-page .ui-order-actions,
+  .order-detail-page .consumer-product-actions,
+  .order-detail-page .after-sale-record-actions { justify-content: safe flex-end; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell *, .team-shell * {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
   }
+}
+
+/* Shared detail navigation for account and member-service pages. */
+.sub-page-head {
+  display: grid;
+  grid-template-columns: 40px minmax(0,1fr) 40px;
+  align-items: center;
+  margin-bottom: var(--shop-section-gap);
+}
+.sub-page-head h2,
+.page .coupon-head h2 {
+  margin: 0;
+  text-align: center;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.sub-page-head button,
+.page .coupon-head button,
+.legal-page .legal-header button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+:root {
+  --shop-feature-bg: linear-gradient(115deg, #182534 0%, var(--brand-primary-dark) 100%);
+}
+.page :is(.balance-card, .balance-summary, .performance-hero),
+.team-home .team-hero,
+.studio-page .anchor-card {
+  border-radius: var(--shop-card-radius);
+  box-shadow: var(--shop-card-shadow);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.page :is(.balance-card, .balance-summary, .performance-hero) strong {
+  font-size: clamp(26px,7.6vw,36px);
+  letter-spacing: -.02em;
+  line-height: 1.2;
+}
+.page :is(.wallet-setting-entry, .wallet-action-link, .identity-callout, .security-callout, .verified-card, .security-status) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-radius: var(--shop-control-radius);
+}
+.page :is(.settings-card, .security-action-btn, .month-performance-card, .records-panel, .metric-card, .coupon-card, .notice-card, .detail-panel),
+.team-home .metric-card,
+.support-page :is(.ticket-card, .contact-card, .create-card),
+.detail-page :is(.summary-card, .conversation, .reply-box, .closed-hint),
+.message-page :is(.message-card, .sms-preference),
+.message-detail article,
+.legal-page .legal-content,
+.download-page .download-card,
+.order-review-page :is(.review-card, .state),
+.repurchase-page .product-grid article,
+.special-page .special-card,
+.live-square-page :is(.live-room-card, .live-state-card),
+.live-detail-page :is(.live-chat-card, .live-info-card, .live-products),
+.studio-page .room-list,
+.culture-page :is(.culture-content:not(.detail-first), .culture-state),
+.new-page :is(.new-card, .new-state) {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--shop-card-radius);
+  box-shadow: var(--shop-card-shadow);
+}
+:is(.app-shell, .team-shell) :is(.special-page, .repurchase-page, .studio-page, .live-detail-page, .order-review-page) {
+  background: var(--shop-page-bg);
+  color: var(--ink);
+}
+:is(.special-header, .repurchase-page > header, .order-review-page > header, .message-page .plain-header, .support-page .page-head, .detail-page > header) h1 {
+  color: var(--ink);
+  font-size: clamp(18px,4.5vw,22px);
+  line-height: 1.4;
+}
+:is(.support-page, .detail-page, .order-review-page, .repurchase-page, .special-page) :is(input, textarea, select) {
+  min-width: 0;
+  font: inherit;
+  border-color: var(--line);
+}
+:is(.support-page, .detail-page, .order-review-page, .repurchase-page, .special-page) :is(input, textarea, select):focus {
+  outline: 2px solid var(--brand-primary-soft);
+  border-color: var(--brand-primary);
+}
+:is(.support-page, .detail-page, .order-review-page, .repurchase-page, .special-page) textarea {
+  padding: 12px;
+  border-radius: var(--shop-control-radius);
 }

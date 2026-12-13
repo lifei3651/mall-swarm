@@ -77,7 +77,7 @@ const onCancel = () => emit('cancel')
 </script>
 
 <style scoped>
-.confirm-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 9999; }
+.confirm-overlay { position: fixed; inset: 0; background: var(--shop-scrim); display: flex; align-items: center; justify-content: center; z-index: 9999; }
 .confirm-dialog { background: #fff; border-radius: 16px; padding: 24px; max-width: 380px; width: 90%; }
 .confirm-dialog h3 { text-align: center; margin-bottom: 20px; font-size: 16px; }
 .withdraw-info { background: #f8f9fa; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
@@ -89,8 +89,8 @@ const onCancel = () => emit('cancel')
 .sms-verify { margin-bottom: 16px; }
 .verify-hint { font-size: 12px; color: #999; margin-bottom: 10px; }
 .sms-row { display: flex; gap: 10px; }
-.sms-input { flex: 1; padding: 10px 12px; border: 1px solid #dfe7e2; border-radius: 8px; font-size: 14px; }
-.sms-btn { white-space: nowrap; padding: 0 16px; background: #0f766e; color: #fff; border: none; border-radius: 8px; font-size: 13px; cursor: pointer; }
+.sms-input { flex: 1; padding: 10px 12px; border: 1px solid #dfe7e2; border-radius: var(--shop-control-radius); font-size: 14px; }
+.sms-btn { white-space: nowrap; padding: 0 16px; background: #0f766e; color: #fff; border: none; border-radius: var(--shop-control-radius); font-size: 13px; cursor: pointer; }
 .sms-btn:disabled { opacity: 0.6; }
 .confirm-actions { display: flex; gap: 10px; margin-top: 16px; }
 .confirm-actions .btn { flex: 1; padding: 12px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; border: none; }

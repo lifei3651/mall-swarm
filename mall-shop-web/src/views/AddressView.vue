@@ -238,23 +238,20 @@ onBeforeUnmount(() => window.clearTimeout(messageTimer.value))
 
 <style scoped>
 .address-page { width:min(680px,calc(100% - 28px)); }
-.sub-page-head { display:grid; grid-template-columns:40px 1fr 40px; align-items:center; margin-bottom:14px; }
-.sub-page-head h2 { margin:0; text-align:center; font-size:19px; }
-.sub-page-head button { width:40px; height:40px; display:grid; place-items:center; padding:0; background:#fff; border:0; border-radius:50%; }
 .address-list { display:grid; gap:0; overflow:hidden; border-radius:6px; }
 .address-mode-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; }
 .address-mode-actions button { min-height:40px; display:inline-flex; align-items:center; justify-content:center; gap:6px; color:#475467; background:#fff; border:1px solid #e4e7ec; border-radius:10px; font-size:13px; font-weight:700; }
 .address-mode-actions .address-mode-primary { color:var(--brand-primary); background:var(--brand-primary-soft); border-color:var(--brand-primary); }
-.address-card { padding:16px; background:#fff; border-bottom:1px solid #edf0f3; }
-.address-person { display:flex; align-items:center; gap:10px; }.address-person strong{font-size:16px}.address-person span{color:var(--muted);font-size:13px}.address-person em{padding:2px 6px;color:var(--brand-primary);background:var(--brand-primary-soft);border-radius:4px;font-size:10px;font-style:normal;font-weight:700}
-.address-card p { margin:11px 0 13px; color:#4b5563; font-size:13px; line-height:1.65; }
-.address-actions { display:flex; align-items:center; gap:14px; padding-top:11px; border-top:1px solid #f0f1f2; }
-.address-actions span { margin-right:auto; color:#9a6b19; font-size:11px; }.address-actions button{padding:0;color:#5e6671;background:none;border:0;font-size:12px}.address-actions button:first-child{margin-right:auto;color:var(--brand-primary)}.address-actions button.delete{color:#b42318;margin-right:0}.address-actions button.use-address{margin-left:auto;color:var(--brand-primary);font-weight:700}
+.address-card { padding:16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--shop-card-radius); box-shadow:var(--shop-card-shadow); }
+.address-person { display:flex; align-items:center; flex-wrap:wrap; gap:10px; overflow-wrap:anywhere; }.address-person strong{font-size:16px}.address-person span{color:var(--muted);font-size:13px}.address-person em{padding:2px 6px;color:var(--brand-primary);background:var(--brand-primary-soft);border-radius:4px;font-size:10px;font-style:normal;font-weight:700}
+.address-card p { margin:11px 0 13px; color:var(--ink); font-size:14px; line-height:1.65; overflow-wrap:anywhere; }
+.address-actions { display:flex; align-items:center; flex-wrap:wrap; gap:4px 14px; padding-top:7px; border-top:1px solid #f0f1f2; }
+.address-actions span { margin-right:auto; color:var(--muted); font-size:11px; }.address-actions button{min-height:34px;padding:0;color:var(--ink);background:none;border:0;font-size:12px}.address-actions button:first-child{margin-right:auto;color:var(--brand-primary)}.address-actions button.delete{color:#b42318;margin-right:0}.address-actions button.use-address{margin-left:auto;color:var(--brand-primary);font-weight:700}
 .address-empty { min-height:230px; border:0; border-radius:15px; }.address-empty p{margin:8px 0}
 .address-editor { margin-top:13px; border:0; border-radius:16px; }
 .editor-head { display:flex; align-items:center; justify-content:space-between; }.editor-head h3{margin:0}.editor-head button{display:grid;place-items:center;padding:5px;background:none;border:0;color:#8a9099}
 .paste-button { display:flex; align-items:center; justify-content:center; gap:8px; margin:14px 0; padding:12px 16px; color:var(--brand-primary); background:var(--brand-primary-soft); border:1px solid var(--brand-primary); border-radius:12px; font-size:14px; font-weight:600; width:100%; }
-.paste-box { display:grid; gap:8px; padding:10px; margin-bottom:13px; background:#fff9f5; border:1px dashed #f0ad91; border-radius:10px; }.paste-box textarea{width:100%;padding:9px;resize:vertical;border:1px solid var(--line);border-radius:8px}.paste-box button{justify-self:end;padding:7px 11px;border:1px solid;border-radius:8px;font-size:12px}
+.paste-box { display:grid; gap:8px; padding:10px; margin-bottom:13px; background:var(--shop-page-bg); border:1px dashed var(--line); border-radius:10px; }.paste-box textarea{width:100%;padding:9px;resize:vertical;border:1px solid var(--line);border-radius:8px}.paste-box button{justify-self:end;padding:7px 11px;border:1px solid;border-radius:8px;font-size:12px}
 .default-toggle { display:flex; align-items:center; gap:8px; margin-top:14px; padding:0; color:#5f6772; background:none; border:0; font-size:13px; }.default-toggle span{width:20px;height:20px;display:grid;place-items:center;border:1px solid #c9ced4;border-radius:50%}.default-toggle.active span{color:#fff;background:var(--brand-primary);border-color:var(--brand-primary)}
 .save-button { width:100%; margin-top:16px; }
 .form-toast { position:fixed; top:calc(18px + env(safe-area-inset-top)); left:50%; z-index:1200; max-width:min(88vw,420px); padding:11px 16px; color:#fff; background:rgba(8,114,79,.96); border-radius:10px; box-shadow:0 8px 24px rgba(15,23,42,.18); transform:translateX(-50%); font-size:13px; text-align:center; pointer-events:none; }
@@ -265,4 +262,7 @@ onBeforeUnmount(() => window.clearTimeout(messageTimer.value))
 .field.invalid { border-color:#d92d20; box-shadow:0 0 0 2px rgba(217,45,32,.08); }
 .address-editor :deep(.china-region-select.invalid .field) { border-color:#d92d20; box-shadow:0 0 0 2px rgba(217,45,32,.08); }
 @media (max-width:560px){.address-page{padding-top:10px}.address-editor{padding:16px 14px}.address-editor .form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.address-editor .form-grid .full{grid-column:1/-1}.address-editor :deep(.china-region-select){grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.address-editor :deep(.china-region-select .field){padding:0 5px;font-size:12px}}
+
+.address-page .address-list { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; overflow:visible; background:transparent; }
+.address-editor .form-item, .address-editor .field { min-width:0; }
 </style>

@@ -107,18 +107,18 @@ onMounted(load)
 
 <style scoped>
 .support-entry span:last-child { color: var(--muted); font-size: 13px; }
-.legal-page { min-height: 100vh; max-width: 820px; margin: 0 auto; padding: 0 16px 120px; color: #222; }
-.legal-header { height: 58px; display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; border-bottom: 1px solid #eee; background: #fff; position: sticky; top: 0; z-index: 5; }
+.legal-page { min-height: 100vh; max-width: 820px; margin: 0 auto; padding: 0 16px 120px; color: var(--ink); }
+.legal-header { height: 58px; display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; border-bottom: 1px solid var(--line); background: var(--shop-page-bg); position: sticky; top: 0; z-index: 5; }
 .legal-header button { border: 0; background: transparent; display: grid; place-items: center; padding: 8px; }
 .legal-header h1 { margin: 0; text-align: center; font-size: 18px; }
-.legal-content { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.85; font-size: 15px; padding: 22px 4px; }
+.legal-content { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.85; font-size: 15px; padding: var(--shop-inset); background: var(--surface); margin-top: var(--shop-section-gap); }
 .info-card { margin-top: 18px; padding: 18px; }
 .info-card dl { margin: 0; }
-.info-card dl div { display: grid; grid-template-columns: 96px 1fr; gap: 14px; padding: 13px 0; border-bottom: 1px solid #f0f0f0; }
+.info-card dl div { display: grid; grid-template-columns: minmax(68px,25%) minmax(0,1fr); gap: 14px; padding: 13px 0; border-bottom: 1px solid #f0f0f0; }
 .info-card dl div:last-child { border-bottom: 0; }
 .info-card dt { color: #777; }
 .info-card dd { margin: 0; overflow-wrap: anywhere; }
-.info-card a { color: var(--theme-color, #e7193f); text-decoration: none; }
+.info-card a { color: var(--brand-primary); text-decoration: none; }
 .license-image { display: block; width: 100%; max-width: 560px; margin: 20px auto 0; border-radius: 8px; }
 .faq-card { margin-top: 18px; padding: 8px 18px; }
 .faq-item { border-bottom: 1px solid #f0f0f0; }
@@ -128,6 +128,6 @@ onMounted(load)
 .faq-item summary::after { margin-left:auto; color:#98a2b3; content:'＋'; font-size:18px; line-height:1; }
 .faq-item[open] summary::after { content:'−'; }
 .faq-item p { margin: -3px 0 16px 34px; color:#667085; font-size:14px; line-height:1.8; white-space:pre-line; }
-.faq-index { flex:0 0 auto; color:var(--theme-color, #e7193f); font-size:12px; }
+.faq-index { flex:0 0 auto; color:var(--brand-primary); font-size:12px; }
 .empty-copy { padding:30px 0; color:#98a2b3; text-align:center; }
 </style>

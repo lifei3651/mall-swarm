@@ -100,7 +100,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   display: grid;
   place-items: center;
   padding: 22px;
-  background: rgba(15, 23, 42, .52);
+  background: var(--shop-scrim);
   backdrop-filter: blur(4px);
 }
 
@@ -111,7 +111,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   overflow: hidden;
   background: var(--white, #fff);
   border: 1px solid rgba(255, 255, 255, .7);
-  border-radius: 22px;
+  border-radius: var(--shop-card-radius);
   box-shadow: 0 24px 70px rgba(15, 23, 42, .26);
   text-align: center;
   outline: none;
@@ -175,7 +175,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 .confirm-button {
   min-height: 46px;
   padding: 0 12px;
-  border-radius: 13px;
+  border-radius: var(--shop-control-radius);
   font-size: 14px;
   font-weight: 750;
 }
@@ -235,7 +235,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 
 @media (max-width: 360px) {
   .confirm-overlay { padding: 18px; }
-  .confirm-dialog { padding: 24px 17px 18px; border-radius: 20px; }
+  .confirm-dialog { padding: 24px 17px 18px; border-radius: var(--shop-card-radius); }
   .confirm-message { font-size: 13px; }
   .confirm-button { min-height: 44px; }
 }

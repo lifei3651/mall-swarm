@@ -712,7 +712,7 @@ const submit = async () => {
 .auth-brand-logo { display:block; width:auto; max-width:min(160px,48vw); height:auto; max-height:56px; object-fit:contain; }
 .auth-page .section-head { margin: 10px 0 12px; }
 .register-back-login { min-height:34px; padding:0 12px; color:#667085; background:#fff; border:1px solid #dfe3e8; border-radius:999px; font-size:12px; font-weight:700; }
-.auth-page .auth-panel { border-radius: 14px; box-shadow: 0 10px 28px rgba(24, 32, 42, .06); }
+.auth-page .auth-panel { border-radius: var(--shop-card-radius); box-shadow: var(--shop-card-shadow); }
 .auth-submit { width: 100%; min-height: 42px; margin-top: 12px; }
 
 .login-type-row {

@@ -103,4 +103,9 @@ nav em{position:absolute;top:0;right:2px;min-width:12px;padding:1px 3px;border-r
 .preference-switch i{position:absolute;top:3px;left:3px;width:22px;height:22px;background:white;border-radius:50%}
 .preference-switch.enabled{background:var(--brand-primary,#e7193f)}.preference-switch.enabled i{transform:translateX(20px)}
 .preference-notice{color:#475467;font-size:13px}
+
+.message-page .message-card { margin: 10px 0; padding: var(--shop-inset); overflow-wrap: anywhere; }
+.message-page .message-card.unread { border-left: 3px solid var(--brand-primary); }
+.message-page .plain-header { min-height: 44px; }
+.message-page .plain-header button { padding: 8px 12px; border-radius: var(--shop-control-radius); color: var(--brand-primary); background: var(--brand-primary-soft); }
 </style>

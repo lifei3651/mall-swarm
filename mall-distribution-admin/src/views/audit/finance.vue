@@ -350,44 +350,45 @@ onBeforeUnmount(() => {
 
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 228px), 1fr));
   gap: 16px;
 }
 
 .summary-item {
   min-height: 100px;
   padding: 18px 20px;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
+  border: 1px solid var(--admin-border);
+  border-radius: 10px;
   background: #fff;
 }
 
 .summary-item .label {
-  color: #909399;
+  color: var(--admin-muted);
   font-size: 14px;
   margin-bottom: 12px;
 }
 
 .summary-item .value {
-  color: #303133;
-  font-size: 26px;
+  color: var(--admin-text);
+  font-size: 23px;
+  overflow-wrap: anywhere;
   font-weight: 700;
 }
 
 .summary-item .primary {
-  color: #409eff;
+  color: var(--admin-primary);
 }
 
 .summary-item .warning {
-  color: #e6a23c;
+  color: var(--el-color-warning);
 }
 
 .summary-item .success {
-  color: #67c23a;
+  color: var(--el-color-success);
 }
 
 .summary-item .danger {
-  color: #f56c6c;
+  color: var(--el-color-danger);
 }
 
 .risk {
@@ -397,8 +398,8 @@ onBeforeUnmount(() => {
 .receipt-section {
   margin-top: 18px;
   padding: 18px 20px;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
+  border: 1px solid var(--admin-border);
+  border-radius: 10px;
   background: #fff;
 }
 
@@ -407,12 +408,12 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 16px;
   padding: 16px 12px 10px;
-  border-top: 1px solid #ebeef5;
+  border-top: 1px solid var(--admin-border);
 }
 
 .receipt-note {
   padding: 0 12px;
-  color: #909399;
+  color: var(--admin-muted);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -432,8 +433,8 @@ onBeforeUnmount(() => {
 .chart-section {
   margin-top: 18px;
   padding: 18px 20px;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
+  border: 1px solid var(--admin-border);
+  border-radius: 10px;
   background: #fff;
 }
 
@@ -441,7 +442,7 @@ onBeforeUnmount(() => {
   margin-bottom: 12px;
   font-size: 16px;
   font-weight: 600;
-  color: #303133;
+  color: var(--admin-text);
 }
 
 .finance-chart {
@@ -452,12 +453,17 @@ onBeforeUnmount(() => {
 .finance-tabs {
   margin-top: 18px;
   padding: 16px 20px;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
+  border: 1px solid var(--admin-border);
+  border-radius: 10px;
   background: #fff;
 }
 
 .refund-form {
   max-width: 720px;
 }
+
+.summary-item { background: var(--admin-subtle); }
+.summary-item.risk { background: #fff8f8; }
+.manual-balance-row { flex-wrap: wrap; }
+
 </style>

@@ -193,10 +193,7 @@ onBeforeUnmount(() => window.clearTimeout(errorTimer))
 
 <style scoped>
 .wallet-page { width:min(680px,calc(100% - 28px)); }
-.sub-page-head { display:grid; grid-template-columns:40px 1fr 40px; align-items:center; margin-bottom:14px; }
-.sub-page-head h2 { margin:0; text-align:center; font-size:19px; }
-.sub-page-head button { width:40px; height:40px; display:grid; place-items:center; padding:0; background:#fff; border:0; border-radius:50%; }
-.balance-card { padding:24px; color:#fff; background:linear-gradient(135deg,#e54b67,#a9183b); border-radius:19px; box-shadow:0 12px 28px rgba(169,24,59,.21); }
+.balance-card { padding:24px; color:#fff; background:var(--shop-feature-bg); border-radius:19px; box-shadow:0 12px 28px rgba(169,24,59,.21); }
 .balance-card span { color:rgba(255,255,255,.8); font-size:13px; }
 .balance-card strong { display:block; margin:10px 0 8px; font-size:38px; line-height:1; }
 .balance-card p { margin:0; color:rgba(255,255,255,.72); font-size:12px; }

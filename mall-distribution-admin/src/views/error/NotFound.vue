@@ -14,8 +14,8 @@ const router = useRouter()
 </script>
 
 <style scoped>
-.not-found { min-height: 70vh; display: grid; place-content: center; justify-items: center; color: #606266; }
-.code { font-size: 72px; font-weight: 700; color: #409eff; line-height: 1; }
-h1 { margin: 20px 0 8px; color: #303133; }
+.not-found { min-height: 70vh; display: grid; place-content: center; justify-items: center; text-align: center; padding: 24px; color: var(--admin-muted); }
+.code { font-size: 72px; font-weight: 700; color: var(--admin-primary); line-height: 1; }
+h1 { margin: 20px 0 8px; color: var(--admin-text); font-size: 22px; }
 p { margin: 0 0 24px; }
 </style>

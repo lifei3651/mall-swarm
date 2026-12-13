@@ -1,17 +1,20 @@
 <template>
-  <div class="layout-container" :class="{ 'dashboard-mode': isDashboard }">
+  <div class="layout-container">
     <!-- 侧边栏 -->
     <div class="layout-sidebar" :class="{ collapsed: menuCollapsed }">
       <div class="logo">
         <img :src="sidebarLogoSrc" :alt="`${brand.brandName} Logo`" @error="handleSidebarLogoError" />
-        <span v-if="!menuCollapsed">{{ brand.brandName }}</span>
+        <div v-if="!menuCollapsed" class="brand-title">
+          <strong :title="brand.brandName">{{ brand.brandName }}</strong>
+          <small>{{ store.userInfo?.merchantId ? '商家后台' : '平台总后台' }}</small>
+        </div>
       </div>
       <el-menu
         :default-active="activeMenu"
         :collapse="menuCollapsed"
         background-color="#ffffff"
-        text-color="#4b5563"
-        active-text-color="#5669e8"
+        text-color="#48596d"
+        active-text-color="var(--admin-primary)"
         router
       >
         <template v-for="menu in visibleBusinessMenus" :key="menu.key || menu.path">
@@ -54,12 +57,12 @@
     <!-- 主内容区 -->
     <div class="layout-main">
       <!-- 头部 -->
-      <div v-if="!isDashboard" class="layout-header">
+      <header class="layout-header">
         <div class="header-left">
           <button v-if="!isNarrow" type="button" class="collapse-btn" :aria-label="isCollapsed ? '展开导航' : '收起导航'" @click="isCollapsed = !isCollapsed">
             <el-icon><Fold v-if="!isCollapsed" /><Expand v-else /></el-icon>
           </button>
-          <el-breadcrumb separator="/">
+          <el-breadcrumb :separator-icon="ArrowRight">
             <el-breadcrumb-item :to="{ path: '/' }">首页</el-breadcrumb-item>
             <el-breadcrumb-item v-for="item in breadcrumbs" :key="item.path">
               {{ item.title }}
@@ -81,8 +84,9 @@
           </el-popover>
           <el-dropdown @command="handleCommand">
             <span class="user-info" :aria-label="`${store.userInfo.nickname || store.userInfo.username || '管理员'}账号菜单`">
-              <el-avatar :size="30"><el-icon><UserFilled /></el-icon></el-avatar>
+              <el-avatar :size="32"><el-icon><User /></el-icon></el-avatar>
               <span class="username">{{ store.userInfo.nickname || store.userInfo.username || '管理员' }}</span>
+              <el-icon class="account-chevron"><ArrowDown /></el-icon>
             </span>
             <template #dropdown>
               <el-dropdown-menu>
@@ -92,10 +96,10 @@
             </template>
           </el-dropdown>
         </div>
-      </div>
+      </header>
 
       <!-- 内容区 -->
-      <div class="layout-content">
+      <div class="layout-content" role="main">
         <router-view v-slot="{ Component }">
           <SettingsShell v-if="showSettingsShell"><component :is="Component" /></SettingsShell>
           <component :is="Component" v-else />
@@ -126,7 +130,8 @@ import {
   TrendCharts,
   Upload,
   User,
-  UserFilled,
+  ArrowRight,
+  ArrowDown,
   Wallet,
 } from '@element-plus/icons-vue'
 import { getMe, logout as logoutApi } from '@/api/auth'
@@ -168,7 +173,6 @@ const narrowViewport = window.matchMedia('(max-width: 640px)')
 const isNarrow = ref(narrowViewport.matches)
 const menuCollapsed = computed(() => isCollapsed.value || isNarrow.value)
 const updateNarrowViewport = () => { isNarrow.value = narrowViewport.matches }
-const isDashboard = computed(() => route.path === '/dashboard')
 const showSettingsShell = computed(() => isSettingsContext(route.path, store.userInfo?.merchantId))
 const brand = reactive({ brandName: localStorage.getItem('admin_brand_name') || '灵启商城', logoUrl: '' })
 const brandLogoLoadFailed = ref(false)
@@ -535,18 +539,14 @@ const handleCommand = async (command) => {
 <style lang="scss" scoped>
 .layout-container {
   height: 100vh;
+  height: 100dvh;
   display: flex;
-  color: #1f2937;
-  background: #f4f7fb;
-}
-
-.layout-container.dashboard-mode {
   color: var(--admin-text);
   background: var(--admin-bg);
 }
 
 .layout-sidebar {
-  width: 220px;
+  width: 216px;
   flex-shrink: 0;
   background: #fff;
   border-right: 1px solid var(--admin-border);
@@ -560,11 +560,11 @@ const handleCommand = async (command) => {
   }
 
   .logo {
-    flex: 0 0 64px;
-    height: 64px;
+    flex: 0 0 72px;
+    height: 72px;
     display: flex;
     align-items: center;
-    padding: 0 22px;
+    padding: 0 18px;
     border-bottom: 1px solid var(--admin-border);
 
     img {
@@ -572,12 +572,18 @@ const handleCommand = async (command) => {
       height: 38px;
       object-fit: contain;
       flex: 0 0 auto;
-      border-radius: 6px;
+      border-radius: 8px;
     }
 
-    span {
-      margin-left: 11px;
-      max-width: 145px;
+    .brand-title {
+      display: grid;
+      min-width: 0;
+      gap: 2px;
+      margin-left: 10px;
+      small { color: var(--admin-muted); font-size: 11px; letter-spacing: .12em; }
+    }
+
+    strong {
       overflow: hidden;
       color: var(--admin-text);
       font-size: 17px;
@@ -590,6 +596,7 @@ const handleCommand = async (command) => {
 
   .el-menu {
     border-right: none;
+    padding: 12px 0;
     flex: 1;
     min-height: 0;
     overflow-y: auto;
@@ -602,22 +609,27 @@ const handleCommand = async (command) => {
     &::-webkit-scrollbar-track { background: transparent; }
 
     :deep(.el-menu-item), :deep(.el-sub-menu__title) {
-      height: 46px;
-      margin: 4px 12px;
-      padding: 0 15px !important;
-      border-radius: 6px;
+      height: 42px;
+      margin: 3px 12px;
+      padding: 0 12px !important;
+      border-radius: 8px;
       font-size: 14px;
       transition: background .2s ease, color .2s ease;
     }
 
+    :deep(.el-menu-item .el-icon), :deep(.el-sub-menu__title .el-icon:not(.el-sub-menu__icon-arrow)) {
+      font-size: 17px;
+      margin-right: 10px;
+    }
     :deep(.el-sub-menu .el-menu-item) {
       min-width: 0;
       white-space: normal;
       line-height: 20px;
       height: auto;
-      min-height: 44px;
-      margin: 2px 12px 2px 42px;
-      padding: 10px 14px !important;
+      min-height: 36px;
+      margin: 2px 12px 2px 34px;
+      padding: 8px 12px 8px 24px !important;
+      &::before { content: ""; position: absolute; left: 10px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .55; }
       color: #647084;
       font-size: 13px;
     }
@@ -633,7 +645,7 @@ const handleCommand = async (command) => {
       font-weight: 600;
     }
 
-    :deep(.el-sub-menu.is-opened > .el-sub-menu__title) { color: var(--admin-text); }
+    :deep(.el-sub-menu.is-opened > .el-sub-menu__title) { color: var(--admin-text); font-weight: 600; }
 
   }
 
@@ -647,7 +659,7 @@ const handleCommand = async (command) => {
     color: #647084;
     font-size: 12px;
     border: 1px solid var(--admin-border);
-    border-radius: 6px;
+    border-radius: 8px;
     background: #fff;
     cursor: pointer;
     transition: color .18s ease, background .18s ease, border-color .18s ease;
@@ -674,14 +686,20 @@ const handleCommand = async (command) => {
 }
 
 .layout-header {
-  min-height: 64px;
+  min-height: 56px;
   flex-shrink: 0;
-  background: rgba(255, 255, 255, .92);
+  background: #fff;
   border-bottom: 1px solid #e8edf5;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 28px;
+  padding: 0 var(--admin-gutter);
+  gap: 16px;
+
+  :deep(.el-breadcrumb) { font-size: 13px; }
+  :deep(.el-breadcrumb__inner.is-link) { font-weight: 450; color: var(--admin-muted); }
+  :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) { color: var(--admin-text); font-weight: 600; }
+  :deep(.el-breadcrumb__separator) { font-size: 11px; margin: 0 9px; }
 
   .header-left {
     display: flex;
@@ -698,7 +716,7 @@ const handleCommand = async (command) => {
       border: 0;
       background: transparent;
       cursor: pointer;
-      margin-right: 16px;
+      margin-right: 12px;
       transition: color .2s ease, background .2s ease;
 
       &:hover { color: #4f66df; background: #eef2ff; }
@@ -708,35 +726,25 @@ const handleCommand = async (command) => {
   .header-right {
     display: flex;
     align-items: center;
-    gap: 22px;
+    gap: 18px;
 
-    .todo-bell { position:relative; display:grid; width:38px; height:38px; place-items:center; color:#53657d; background:#f5f7fb; border:1px solid #e2e8f0; border-radius:10px; cursor:pointer; }
+    .todo-bell { position:relative; display:grid; width:34px; height:34px; place-items:center; color:#53657d; background:transparent; border:0; border-radius:8px; cursor:pointer; }
     .todo-bell:hover { color:#1556a3; border-color:#9dbce0; background:#eef5fd; }
     .todo-bell .el-icon { font-size:19px; }
-    .todo-bell sup { position:absolute; top:-7px; right:-8px; min-width:20px; height:20px; padding:0 5px; color:#fff; background:#e5484d; border:2px solid #fff; border-radius:999px; font-size:10px; font-weight:800; line-height:16px; }
-
-    .system-status {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      color: #718096;
-      font-size: 12px;
-
-      i {
-        width: 7px;
-        height: 7px;
-        background: #29c38a;
-        border-radius: 50%;
-        box-shadow: 0 0 0 4px rgba(41, 195, 138, .12);
-      }
-    }
+    .todo-bell sup { position:absolute; top:-3px; right:-6px; min-width:20px; height:20px; padding:0 5px; color:#fff; background:#e5484d; border:2px solid #fff; border-radius:999px; font-size:10px; font-weight:800; line-height:16px; }
 
     .user-info {
       display: flex;
       align-items: center;
       cursor: pointer;
 
+      .el-avatar { background: var(--admin-primary-soft); color: var(--admin-primary); font-size: 17px; }
+      .account-chevron { font-size: 12px; color: var(--admin-muted); margin-left: 9px; }
       .username {
+        max-width: 140px;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
         margin-left: 10px;
         color: #334155;
         font-size: 14px;
@@ -757,27 +765,22 @@ const handleCommand = async (command) => {
 .layout-content {
   flex: 1;
   min-height: 0;
-  padding: 24px;
+  padding: var(--admin-gutter);
   background: var(--admin-bg);
   overflow-y: auto;
-}
-
-.dashboard-mode .layout-content {
-  padding: 16px 18px 24px;
-  background: var(--admin-bg);
 }
 
 @media (max-width: 960px) {
   .layout-sidebar { width: 184px; }
   .layout-sidebar.collapsed { width: 64px; }
   .layout-content { padding: 16px; }
-  .dashboard-mode .layout-content { padding: 14px; }
+  .layout-header :deep(.el-breadcrumb__item:not(:last-child)) { display: none; }
 }
 @media (max-width: 640px) {
   .layout-sidebar { width: 64px; }
   .layout-sidebar .logo { padding:0 12px; }
   .layout-sidebar .logo span,.layout-sidebar .sidebar-collapse { display:none; }
-  .layout-header { padding:0 12px; }.layout-header .header-right { gap:8px; }.layout-header .username { display:none; }
+  .layout-header { padding:0 12px; }.layout-header .header-right { gap:8px; }.layout-header .header-right .user-info :is(.username, .account-chevron) { display:none; }
   .layout-content { padding:10px; }
 }
 .layout-sidebar.collapsed .logo { padding:0 12px; }

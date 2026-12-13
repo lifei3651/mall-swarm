@@ -25,9 +25,6 @@ const router = useRouter()
 
 <style scoped>
 .invite-page { width:min(440px,calc(100% - 28px)); }
-.sub-page-head { display:grid; grid-template-columns:40px 1fr 40px; align-items:center; margin-bottom:12px; }
-.sub-page-head h2 { margin:0; text-align:center; font-size:19px; }
-.sub-page-head button { display:grid; place-items:center; width:40px; height:40px; padding:0; background:#fff; border:0; border-radius:50%; }
 .invite-panel { padding:20px; border:0; border-radius:20px; }
 .invite-heading { margin-bottom:17px; }
 .invite-heading h3 { margin:0; font-size:19px; }

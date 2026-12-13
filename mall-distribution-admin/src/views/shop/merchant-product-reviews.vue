@@ -16,17 +16,17 @@
     </div>
 
     <el-table :data="rows" v-loading="loading" stripe :empty-text="query.status === 'PENDING' ? '暂无待审核商品' : '暂无审核记录'">
-      <el-table-column prop="merchantName" label="商户" min-width="150" />
-      <el-table-column label="商品" min-width="240">
+      <el-table-column prop="merchantName" label="商户" min-width="126" />
+      <el-table-column label="商品" min-width="192">
         <template #default="{ row }"><strong>{{ row.productName }}</strong><small>{{ row.productNo || '未设置编号' }} · 第 {{ row.reviewVersion }} 版</small></template>
       </el-table-column>
       <el-table-column label="提交类型" width="105"><template #default="{ row }">{{ row.reviewType === 'INITIAL' ? '首次上架' : '变更重审' }}</template></el-table-column>
-      <el-table-column label="销售价" width="125"><template #default="{ row }"><span class="sale-price">¥{{ money(row.salePrice) }}</span></template></el-table-column>
-      <el-table-column label="结算价" width="135"><template #default="{ row }"><span class="settlement-price">¥{{ money(row.settlementPrice) }}</span></template></el-table-column>
+      <el-table-column label="销售价" width="104"><template #default="{ row }"><span class="sale-price">¥{{ money(row.salePrice) }}</span></template></el-table-column>
+      <el-table-column label="结算价" width="106"><template #default="{ row }"><span class="settlement-price">¥{{ money(row.settlementPrice) }}</span></template></el-table-column>
       <el-table-column prop="skuCount" label="启用SKU" width="95" />
       <el-table-column label="审核状态" width="105"><template #default="{ row }"><el-tag :type="statusMeta(row.status).type">{{ statusMeta(row.status).label }}</el-tag></template></el-table-column>
-      <el-table-column prop="submittedAt" label="提交时间" width="170" :formatter="formatDateTimeCell" />
-      <el-table-column label="操作" width="190" fixed="right">
+      <el-table-column prop="submittedAt" label="提交时间" width="164" :formatter="formatDateTimeCell" />
+      <el-table-column label="操作" width="154" fixed="right">
         <template #default="{ row }">
           <el-button type="primary" link @click="openDetail(row)">查看详情</el-button>
           <el-button v-if="row.status === 'PENDING'" type="success" link @click="openDecision(row)">审核</el-button>
@@ -44,7 +44,7 @@
         <div><span>提交人</span><strong>{{ current.submitterName || '系统' }}</strong></div><div><span>提交时间</span><strong>{{ dateTime(current.submittedAt) }}</strong></div>
       </div>
       <el-table v-if="snapshotSkus.length" :data="snapshotSkus" border size="small" class="sku-table">
-        <el-table-column prop="skuName" label="规格" min-width="150" />
+        <el-table-column prop="skuName" label="规格" min-width="126" />
         <el-table-column label="销售价" width="130"><template #default="{ row }">¥{{ money(row.salePrice) }}</template></el-table-column>
         <el-table-column label="结算价" width="130"><template #default="{ row }"><strong class="settlement-price">¥{{ money(row.costAmount) }}</strong></template></el-table-column>
         <el-table-column prop="stock" label="库存" width="100" />
@@ -124,5 +124,16 @@ onMounted(load)
 </script>
 
 <style scoped>
-.page-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}.page-heading h2{margin:0}.page-heading p{margin:6px 0 0;color:#909399}.toolbar{display:flex;gap:10px;width:min(720px,100%);margin:16px 0}.toolbar .el-input{flex:1}.toolbar .el-select{width:170px}.el-table small{display:block;margin-top:5px;color:#909399}.sale-price{font-weight:700;color:#e65d00}.settlement-price{font-weight:800;color:#1b6f3a}.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px}.detail-grid>div{display:flex;flex-direction:column;gap:7px;padding:14px;border:1px solid #ebeef5;border-radius:8px}.detail-grid span{color:#909399;font-size:13px}.price-card strong{font-size:24px;color:#e65d00}.price-card.settlement{border-color:#b7dfc4;background:#f0f9f3}.price-card.settlement strong{color:#1b6f3a}.sku-table,.checklist-table,.review-result{margin-top:16px}.decision-form{margin-top:20px}.decision-checklist{display:grid;width:100%;gap:10px}.decision-check-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 12px;border:1px solid #e7ecf2;border-radius:8px;background:#fafbfc}.decision-check-row>span{color:#344054;font-weight:600}
+.page-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}.page-heading h2{margin:0}.page-heading p{margin:6px 0 0;color:var(--admin-muted)}.toolbar{display:flex;gap:10px;width:min(720px,100%);margin:16px 0}.toolbar .el-input{flex:1}.toolbar .el-select{width:170px}.el-table small{display:block;margin-top:5px;color:var(--admin-muted)}.sale-price{font-weight:700;color:var(--admin-primary)}.settlement-price{font-weight:800;color:var(--el-color-success)}.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px}.detail-grid>div{display:flex;flex-direction:column;gap:7px;padding:14px;border:1px solid #ebeef5;border-radius:8px}.detail-grid span{color:var(--admin-muted);font-size:13px}.price-card strong{font-size:24px;color:var(--admin-primary)}.price-card.settlement{border-color:#b7dfc4;background:#f0f9f3}.price-card.settlement strong{color:var(--el-color-success)}.sku-table,.checklist-table,.review-result{margin-top:16px}.decision-form{margin-top:20px}.decision-checklist{display:grid;width:100%;gap:10px}.decision-check-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 12px;border:1px solid #e7ecf2;border-radius:8px;background:#fafbfc}.decision-check-row>span{color:#344054;font-weight:600}
+
+.toolbar .el-button + .el-button { margin-left: 0; }
+.decision-check-row { flex-wrap: wrap; gap: 8px; }
+@media(max-width:640px) {
+  .toolbar .el-input, .toolbar .el-select { flex-basis: 100%; }
+  .detail-grid { grid-template-columns: minmax(0, 1fr); }
+  .decision-form :deep(.el-form-item) { display: block; }
+  .decision-form :deep(.el-form-item__label) { justify-content: flex-start; }
+  .decision-form :deep(.el-form-item__content) { margin-left: 0 !important; }
+}
+
 </style>

@@ -13,18 +13,27 @@
         </div>
 
         <div class="developer-copy">
-          <span class="service-badge">成熟底座 · 按需定制 · 私有部署</span>
-          <h2>让经营更清晰，<br />让系统更可靠。</h2>
-          <p>
-            专注商城系统定制、H5 与安卓应用、经营管理后台、客户服务器私有化部署及持续运维，
-            为企业提供从业务梳理到上线维护的一体化技术服务。
-          </p>
-          <div class="service-list" aria-label="技术服务范围">
-            <span>商城系统定制</span>
-            <span>移动端应用</span>
-            <span>私有化部署</span>
-            <span>持续技术维护</span>
-          </div>
+          <h2>{{ isPlatformPortal ? '平台经营管理' : '店铺日常经营' }}</h2>
+          <p>{{ isPlatformPortal ? '审核商户与商品，跟进交易，核对经营数据。' : '管理商品、处理发货和售后，查看货款。' }}</p>
+          <svg class="parcel-art" viewBox="0 0 460 232" fill="none" aria-hidden="true">
+            <g stroke="#93aef4" stroke-width="1.5" stroke-linejoin="round">
+              <path d="M4 166 181 225 455 129M96 120l173 65 149-57M4 101l97 33 334-110" stroke-dasharray="4 6" />
+              <path d="m100 77 114-43 114 43-114 43z" fill="#fff"/>
+              <path d="m100 77 114 43v90l-114-44z" fill="#bbceff"/>
+              <path d="m214 120 114-43v89l-114 44z" fill="#5e86ef"/>
+              <path d="m146 60 25-10 114 43v37l-25 9v-36z" fill="#315cdd" stroke="#315cdd"/>
+              <path d="m115 125 56 22v38l-56-22z" fill="#fff" />
+              <path d="m125 139 35 13m-35-4 23 9" stroke="#315cdd" stroke-width="3"/>
+              <path d="m339 130 44-17 47 18-44 17z" fill="#fff"/>
+              <path d="m339 130 47 18v38l-47-18z" fill="#bbceff"/>
+              <path d="m386 148 44-17v38l-44 17z" fill="#8faefc"/>
+              <path d="m362 121 47 18v15" stroke="#315cdd" stroke-width="8"/>
+              <path d="M20 50h87v46H51l-17 14V96H20z" fill="#fff"/>
+              <path d="M35 66h58m-58 13h38" stroke="#315cdd" stroke-width="4"/>
+            </g>
+            <circle cx="337" cy="49" r="28" fill="#315cdd" />
+            <path d="m324 49 9 9 17-18" stroke="white" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
         </div>
 
         <div class="service-statement">
@@ -54,14 +63,14 @@
             show-icon
             :closable="false"
           />
-          <el-form ref="formRef" :model="form" :rules="rules" size="large" @keyup.enter="handleLogin">
-            <el-form-item prop="username">
+          <el-form ref="formRef" :model="form" :rules="rules" label-position="top" size="large" @keyup.enter="handleLogin">
+            <el-form-item prop="username" label="账号">
               <el-input v-model="form.username" :placeholder="accountPlaceholder" clearable />
             </el-form-item>
-            <el-form-item prop="password">
+            <el-form-item prop="password" label="密码">
               <el-input v-model="form.password" placeholder="密码" type="password" show-password clearable />
             </el-form-item>
-            <el-form-item prop="captchaCode">
+            <el-form-item prop="captchaCode" label="图形验证码">
               <div class="captcha-row">
                 <el-input v-model="form.captchaCode" placeholder="图形验证码" maxlength="4" clearable />
                 <button type="button" class="captcha-refresh" title="看不清？换一张" aria-label="刷新图形验证码" @click="refreshCaptcha">
@@ -92,7 +101,6 @@ import { ElMessage } from 'element-plus'
 import { getLoginCaptcha, login } from '@/api/auth'
 import { getShopBrand } from '@/api/shopBrand'
 import { useAppStore } from '@/store'
-import defaultLogo from '@/assets/logo.svg'
 import lingqiLogo from '@/assets/lingqi-logo-mark.png'
 import { consumeAdminSessionNotice } from '@/utils/adminSession'
 import { updateAdminBrowserLogo } from '@/utils/adminBrand'
@@ -105,6 +113,7 @@ import {
 } from '@/utils/adminPortal'
 import { resolveAdminRedirect } from '@/utils/adminWorkspace'
 
+const defaultLogo = lingqiLogo
 const router = useRouter()
 const route = useRoute()
 const store = useAppStore()
@@ -193,339 +202,105 @@ const handleLogin = async () => {
 onMounted(() => Promise.allSettled([refreshCaptcha(), loadBrand()]))
 </script>
 
-<style lang="scss" scoped>
+<style scoped lang="scss">
 .login-page {
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
-  background:
-    radial-gradient(circle at 12% 18%, rgba(34, 125, 231, 0.14), transparent 30%),
-    radial-gradient(circle at 86% 82%, rgba(22, 92, 186, 0.10), transparent 28%),
-    #eef3f9;
   padding: 36px;
 }
-
 .login-shell {
   width: min(1040px, 100%);
-  min-height: 600px;
   display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(420px, 0.88fr);
+  grid-template-columns: minmax(0, 1.14fr) minmax(400px, 1fr);
+  border-radius: 22px;
   overflow: hidden;
-  border: 1px solid rgba(202, 213, 228, 0.88);
-  border-radius: 20px;
-  background: #fff;
-  box-shadow: 0 24px 70px rgba(35, 64, 102, 0.16);
+  border: 1px solid var(--admin-border);
+  background: var(--admin-surface);
+  box-shadow: 0 18px 58px rgb(30 54 91 / 8%);
 }
-
+.developer-panel, .login-panel { min-width: 0; display: flex; flex-direction: column; }
 .developer-panel {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  padding: 44px 48px 40px;
-  overflow: hidden;
-  color: #fff;
-  background: linear-gradient(145deg, #0d316f 0%, #0b55a5 55%, #168ad1 100%);
-
-  &::before,
-  &::after {
-    position: absolute;
-    content: '';
-    border-radius: 50%;
-    pointer-events: none;
-  }
-
-  &::before {
-    top: -145px;
-    right: -125px;
-    width: 360px;
-    height: 360px;
-    border: 70px solid rgba(255, 255, 255, 0.06);
-  }
-
-  &::after {
-    right: 54px;
-    bottom: 48px;
-    width: 120px;
-    height: 120px;
-    background: rgba(255, 255, 255, 0.05);
+  padding: 38px clamp(28px, 3vw, 50px);
+  background: #eaf0ff;
+  color: #172f63;
+  .developer-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    img { width: 44px; height: 44px; object-fit: contain; display: block; }
+    strong { font-size: 16px; }
+    div span { display: block; margin-top: 3px; color: #546786; font-size: 12px; }
   }
 }
-
-.portal-description {
-  margin: 5px 0 0;
-  color: #7b8798;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.developer-brand,
-.developer-copy,
-.service-statement {
-  position: relative;
-  z-index: 1;
-}
-
-.developer-brand {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-
-  strong,
-  span {
-    display: block;
-  }
-
-  strong {
-    font-size: 17px;
-    line-height: 1.5;
-  }
-
-  span {
-    margin-top: 3px;
-    color: rgba(255, 255, 255, 0.68);
-    font-size: 12px;
-  }
-}
-
-.developer-logo-wrap {
-  width: 54px;
-  height: 54px;
-  display: grid;
-  flex: 0 0 54px;
-  place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 10px 26px rgba(1, 23, 59, 0.22);
-
-  img {
-    width: 42px;
-    height: 42px;
-    object-fit: contain;
-  }
-}
-
 .developer-copy {
   margin: auto 0;
-  padding: 54px 0 46px;
-
-  h2 {
-    margin: 22px 0 18px;
-    font-size: clamp(34px, 4vw, 48px);
-    line-height: 1.28;
-    letter-spacing: 1px;
-  }
-
-  p {
-    max-width: 470px;
-    margin: 0;
-    color: rgba(255, 255, 255, 0.76);
-    font-size: 14px;
-    line-height: 1.9;
-  }
+  padding: 38px 0 18px;
+  h2 { font-size: clamp(28px, 2.6vw, 38px); font-weight: 650; letter-spacing: .02em; }
+  p { color: #485e82; line-height: 1.65; margin-top: 8px; }
 }
-
-.service-badge {
-  display: inline-flex;
-  padding: 7px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.09);
-  color: rgba(255, 255, 255, 0.88);
-  font-size: 12px;
-}
-
-.service-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 26px;
-
-  span {
-    padding: 8px 12px;
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.10);
-    color: rgba(255, 255, 255, 0.86);
-    font-size: 12px;
-  }
-}
-
+.parcel-art { display: block; width: 100%; max-height: 245px; margin: 14px auto; }
 .service-statement {
-  padding-top: 18px;
-  border-top: 1px solid rgba(255, 255, 255, 0.16);
-
-  strong {
-    font-size: 12px;
-    letter-spacing: 1px;
-  }
-
-  p {
-    max-width: 500px;
-    margin: 8px 0 0;
-    color: rgba(255, 255, 255, 0.62);
-    font-size: 11px;
-    line-height: 1.75;
-  }
+  padding-top: 16px;
+  border-top: 1px solid #d4dff8;
+  strong { font-size: 13px; }
+  p { margin: 6px 0 0; color: #506384; font-size: 12px; line-height: 1.7; }
 }
-
 .login-panel {
-  display: flex;
-  flex-direction: column;
   justify-content: center;
-  padding: 48px 46px 32px;
-  background: #fff;
-}
-
-.login-content {
-  width: 100%;
-  max-width: 360px;
-  margin: 0 auto;
-}
-
-.login-eyebrow {
-  margin-bottom: 14px;
-  text-align: center;
-  color: #9aa7b8;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 2px;
-}
-
-.login-brand {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  margin-bottom: 28px;
-  text-align: center;
-
-  img {
-    width: 58px;
-    height: 58px;
-    object-fit: contain;
+  padding: 48px clamp(30px, 3vw, 52px);
+  .login-content { width: 100%; max-width: 350px; margin: auto; }
+  .login-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .15em; color: var(--admin-primary); }
+  .login-brand {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    margin: 12px 0 26px;
+    img { width: 44px; height: 44px; object-fit: contain; }
+    h1 { font-size: 23px; overflow-wrap: anywhere; }
+    p { margin-top: 5px; color: var(--admin-muted); font-size: 13px; }
   }
-
-  h1 {
-    margin: 0;
-    font-size: 22px;
-    font-weight: 700;
-    color: #172235;
-  }
-
 }
-
-.login-button {
-  width: 100%;
-  height: 44px;
-  margin-top: 2px;
-  border-radius: 8px;
-  font-weight: 600;
-}
-
-.session-notice {
-  margin-bottom: 18px;
-}
-
-.captcha-row {
-  display: flex;
-  gap: 10px;
-  width: 100%;
-}
-
-.captcha-image {
-  display: block;
-  width: 120px;
-  height: 40px;
-  border: 1px solid #dcdfe6;
-  border-radius: 6px;
-}
-
+.session-notice { margin-bottom: 16px; }
+.login-content :deep(.el-form-item__label) { font-size: 13px; font-weight: 550; line-height: 1.5; }
+.login-content :deep(.el-input__wrapper) { min-height: 44px; }
+.login-content .login-button { width: 100%; height: 44px; font-size: 15px; margin-top: 6px; }
+.captcha-row { display: flex; align-items: center; gap: 12px; width: 100%; }
 .captcha-refresh {
-  width: 120px;
-  flex: 0 0 120px;
-  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   border: 0;
+  color: var(--admin-primary);
   background: transparent;
-  color: #909399;
   cursor: pointer;
+  font-size: 12px;
+  white-space: nowrap;
 }
-
-.captcha-refresh span {
-  display: block;
-  margin-top: 2px;
-  font-size: 11px;
-  line-height: 1.2;
-}
-
-.mobile-provider {
-  display: none;
-}
-
-:deep(.el-input__wrapper) {
-  border-radius: 8px;
-}
-
+.captcha-image { width: 104px; height: 42px; border-radius: 6px; border: 1px solid var(--admin-border); }
+.mobile-provider { display: none; }
 @media (max-width: 860px) {
-  .login-page {
-    padding: 24px;
-  }
-
-  .login-shell {
-    width: min(470px, 100%);
-    min-height: auto;
-    grid-template-columns: 1fr;
-  }
-
-  .developer-panel {
-    display: none;
-  }
-
-  .login-panel {
-    padding: 40px 32px 26px;
-  }
-
+  .login-page { padding: 22px 14px; }
+  .login-shell { width: min(450px, 100%); grid-template-columns: minmax(0, 1fr); border-radius: 16px; }
+  .developer-panel { display: none; }
+  .login-panel { padding: 32px 20px 22px; }
   .mobile-provider {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    margin-top: 26px;
+    margin-top: 24px;
     padding-top: 20px;
-    border-top: 1px solid #edf0f4;
-    color: #97a2b2;
+    border-top: 1px solid var(--admin-border);
+    color: var(--admin-muted);
     font-size: 11px;
-
-    img {
-      width: 22px;
-      height: 22px;
-      object-fit: contain;
-    }
+    img { width: 22px; height: 22px; object-fit: contain; }
   }
 }
-
-@media (max-width: 480px) {
-  .login-page {
-    align-items: start;
-    padding: 18px 14px;
-  }
-
-  .login-shell {
-    border-radius: 14px;
-  }
-
-  .login-panel {
-    padding: 32px 22px 22px;
-  }
-
-  .login-brand {
-    h1 {
-      font-size: 20px;
-    }
-  }
-
-  .captcha-image {
-    width: 108px;
-  }
+@media (max-width: 400px) {
+  .login-panel .login-brand h1 { font-size: 19px; }
+  .captcha-row { gap: 6px; }
+  .captcha-image { width: 84px; }
 }
 </style>

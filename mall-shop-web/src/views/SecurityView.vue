@@ -53,9 +53,6 @@ onMounted(async () => {
 
 <style scoped>
 .security-page { width: min(620px, calc(100% - 28px)); }
-.sub-page-head { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; margin-bottom: 14px; }
-.sub-page-head h2 { margin: 0; text-align: center; font-size: 19px; }
-.sub-page-head button { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; background: #fff; border: 0; border-radius: 50%; }
 .security-status { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 12px; padding: 17px; color: #9a3412; background: #fff6e8; border: 1px solid #fed7aa; border-radius: 15px; }
 .security-status.ready { color: #0f6e50; background: #ecf9f4; border-color: #bce9d7; }
 .security-status > span { width: 48px; height: 48px; display: grid; place-items: center; background: rgba(255,255,255,.7); border-radius: 50%; }

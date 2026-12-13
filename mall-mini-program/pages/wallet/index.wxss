@@ -1,9 +1,9 @@
-.wallet-page { min-height:100vh; padding:24rpx 28rpx calc(48rpx + env(safe-area-inset-bottom)); }
-.wallet-page .card { border:0; border-radius:22rpx; box-shadow:none; }
-.wallet-summary { padding:32rpx 28rpx 24rpx; margin-bottom:24rpx; }
+.wallet-page { min-height:100vh; padding:var(--space-page) var(--space-page) calc(48rpx + env(safe-area-inset-bottom)); }
+.wallet-page .card { border:0; border-radius:var(--radius); box-shadow:var(--shadow); }
+.wallet-summary { padding:32rpx var(--inset) 24rpx; margin-bottom:var(--space-section); font-variant-numeric:tabular-nums; }
 .balance-line { display:flex; align-items:center; gap:20rpx; }
 .balance-copy { flex:1; min-width:0; }.balance-amount { display:block; color:var(--price); font-size:54rpx; font-weight:600; line-height:1.35; overflow-wrap:anywhere; }.balance-label { display:block; margin-top:8rpx; color:var(--muted); font-size:24rpx; }
-.wallet-page .withdraw-button { flex:none; display:flex; align-items:center; justify-content:center; width:auto; min-width:124rpx; min-height:80rpx; margin:0; padding:14rpx 26rpx; background:var(--button); color:white; border-radius:16rpx; font-size:27rpx; font-weight:500; line-height:40rpx; }
+.wallet-page .withdraw-button { flex:none; display:flex; align-items:center; justify-content:center; width:auto; min-width:124rpx; min-height:80rpx; margin:0; padding:14rpx 26rpx; background:var(--button); color:white; border-radius:var(--radius-control); font-size:27rpx; font-weight:500; line-height:40rpx; }
 .bonus-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:32rpx; }
 .bonus-grid button { min-width:0; width:100%; margin:0; padding:8rpx 22rpx 8rpx 0; color:var(--ink); background:transparent; border-radius:0; text-align:left; font-weight:400; line-height:1.5; }
 .bonus-grid button + button { border-left:1rpx solid var(--line); padding-left:24rpx; padding-right:0; }

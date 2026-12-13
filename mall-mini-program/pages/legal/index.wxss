@@ -2,8 +2,8 @@
 .legal-content + .legal-content { margin-top: 20rpx; }
 .legal-menu { overflow: hidden; }
 .legal-menu button:last-child { border-bottom: 0; }
-.legal-content { padding: 32rpx; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 28rpx; line-height: 1.8; }
-.legal-menu button { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; width: 100%; min-height: 96rpx; margin: 0; padding: 28rpx; border-bottom: 1rpx solid var(--line); color: var(--ink); background: var(--paper); font-size: 28rpx; line-height: 40rpx; text-align: left; }
+.legal-content { padding: var(--inset); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 28rpx; line-height: 1.8; }
+.legal-menu button { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; width: 100%; min-height: 104rpx; margin: 0; padding: var(--inset); border-bottom: 1rpx solid var(--line); color: var(--ink); background: var(--paper); font-size: 28rpx; line-height: 40rpx; text-align: left; }
 .legal-menu button text, .info > text:first-child { color: var(--muted); font-size: 24rpx; }
 .info { margin-bottom: 28rpx; }
 .info text { display: block; }
@@ -18,3 +18,5 @@
 .contact-note, .contact-error { display: block; padding: 22rpx 0; }
 .contact-error { color: #b42318; font-size: 23rpx; line-height: 36rpx; }
 .legal-page .contact-action { flex: none; width: auto; min-width: 88rpx; min-height: 88rpx; margin: 0; padding: 24rpx 0 24rpx 16rpx; font-size: 25rpx; line-height: 40rpx; }
+.legal-menu button:active { background: var(--canvas); }
+.info, .faq { overflow-wrap: anywhere; }

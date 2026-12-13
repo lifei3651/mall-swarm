@@ -83,7 +83,7 @@
     </view>
     <block wx:if="{{module.type === 'products'}}">
     <button wx:if="{{layoutTemplate === 'campaign-feed' && campaignError}}" class="secondary-button campaign-retry" bindtap="retryCampaigns">{{campaignError}}</button>
-    <view class="section-head" id="home-product-section"><text>{{searchedKeyword ? '搜索结果' : activeCategory || '精选商品'}}</text><text class="muted search-summary">{{searchedKeyword ? '关键词：' + searchedKeyword : '商城好物，为你精选'}}</text><button wx:if="{{activeCategory || searchedKeyword}}" class="clear-filter" bindtap="clearFilter">查看全部</button></view>
+    <view class="section-head" id="home-product-section"><text>{{searchedKeyword ? '搜索结果' : activeCategory || '精选商品'}}</text><text wx:if="{{searchedKeyword}}" class="muted search-summary">关键词：{{searchedKeyword}}</text><button wx:if="{{activeCategory || searchedKeyword}}" class="clear-filter" bindtap="clearFilter">查看全部</button></view>
     <view wx:if="{{productsLoading}}" class="empty">正在查找商品…</view><view wx:elif="{{productError}}" class="empty"><text>{{productError}}</text><button class="secondary-button" bindtap="retryProducts">重新加载</button></view>
     <view wx:elif="{{products.length}}" class="product-grid">
       <view class="product-card" wx:for="{{products}}" wx:key="id" data-id="{{item.id}}" bindtap="openProduct" aria-role="button" aria-label="{{item.productName}}，价格{{item.priceText}}元">

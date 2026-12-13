@@ -1,16 +1,14 @@
 <template>
-  <div class="dashboard-container" v-loading="loading">
+  <div class="dashboard-container" :class="{ 'has-trend': canReadFinance }" v-loading="loading">
     <header class="command-header">
       <div class="command-title">
         <span class="command-mark"><el-icon><TrendCharts /></el-icon></span>
         <div>
-          <h1>智慧经营驾驶舱</h1>
-          <p>全域经营数据中枢</p>
+          <h1>经营概览</h1>
+          <p>数据更新于 {{ lastUpdated || '加载中' }}</p>
         </div>
       </div>
       <div class="command-meta">
-        <span class="system-health"><el-icon><CircleCheckFilled /></el-icon>系统运行正常</span>
-        <span class="update-time">数据更新于 {{ lastUpdated || '加载中' }}</span>
         <button type="button" class="refresh-button" :disabled="exporting" @click="handleExport">
           <el-icon><Download /></el-icon>
           <span>{{ exporting ? '正在导出' : '导出报表' }}</span>
@@ -40,7 +38,7 @@
       <section v-if="canReadFinance" class="command-panel trend-panel">
         <div class="panel-heading">
           <div>
-            <div class="heading-title"><el-icon><Histogram /></el-icon><h2>经营脉搏</h2></div>
+            <div class="heading-title"><el-icon><Histogram /></el-icon><h2>销售趋势</h2></div>
             <p>近30天有效销售趋势与7日均线（单位：元）</p>
           </div>
           <span class="range-chip"><el-icon><Clock /></el-icon>近30天</span>
@@ -121,7 +119,7 @@
           </div>
         </div>
         <div class="finance-summary">
-          <span>逐单利润汇总；全额退款归零，未冲销拨出另记风险</span>
+          <span>逐单利润汇总。全额退款归零，未冲销拨出另记风险</span>
           <span>账面利润（含预计） <b :class="{ negative: Number(dashboard.totalProfitAmount || 0) < 0 }">¥{{ money(dashboard.totalProfitAmount) }}</b></span>
           <span>利润率 <b :class="{ negative: Number(dashboard.profitRate || 0) < 0 }">{{ percent(dashboard.profitRate) }}</b></span>
         </div>
@@ -155,7 +153,7 @@
       <section v-if="canReadProducts" class="command-panel ranking-panel">
         <div class="panel-heading compact">
           <div>
-            <div class="heading-title"><el-icon><Goods /></el-icon><h2>商品价值榜</h2></div>
+            <div class="heading-title"><el-icon><Goods /></el-icon><h2>商品销售排行</h2></div>
             <p>按真实有效成交额排序</p>
           </div>
           <button v-if="store.hasPermission('shop:product')" type="button" class="text-link" @click="router.push('/shop/products')">
@@ -186,7 +184,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ArrowRight,
-  CircleCheckFilled,
   Clock,
   Coin,
   Download,
@@ -303,9 +300,9 @@ const renderMetricCharts = () => {
   const dailyValues = (dashboard.value.performanceTrend || []).map((item) => Number(item.performanceAmount || 0))
   const monthlyValues = (dashboard.value.monthlyPerformanceTrend || []).map((item) => Number(item.performanceAmount || 0))
   const palettes = [
-    { line: '#4f8cff', fill: 'rgba(79,140,255,.16)', data: dailyValues },
-    { line: '#8a63ff', fill: 'rgba(138,99,255,.16)', data: monthlyValues },
-    { line: '#16c6e8', fill: 'rgba(22,198,232,.15)', data: dailyValues.slice(-7) },
+    { line: '#315cdd', fill: 'rgba(79,140,255,.16)', data: dailyValues },
+    { line: '#7351cb', fill: 'rgba(138,99,255,.16)', data: monthlyValues },
+    { line: '#0a9a92', fill: 'rgba(22,198,232,.15)', data: dailyValues.slice(-7) },
     { line: '#f59e0b', fill: 'rgba(245,158,11,.14)', data: monthlyValues },
   ]
   metricChartRefs.forEach((element, index) => {
@@ -335,7 +332,7 @@ const renderCharts = async () => {
     const values = trend.map((item) => Number(item.performanceAmount || 0))
     salesTrendChartInstance.setOption({
       animationDuration: 650,
-      color: ['#4b86ff', '#92a4c5'],
+      color: ['#315cdd', '#92a4c5'],
       tooltip: {
         trigger: 'axis', backgroundColor: '#ffffff', borderColor: '#dbe4ef', textStyle: { color: '#1d2939' },
         valueFormatter: (value) => `¥${money(value)}`,
@@ -353,8 +350,8 @@ const renderCharts = async () => {
       series: [
         {
           name: '有效销售额', type: 'line', smooth: true, showSymbol: false, data: values,
-          lineStyle: { width: 2.6, color: '#4b86ff' }, areaStyle: { color: 'rgba(45,111,247,.18)' },
-          markPoint: values.length ? { symbol: 'circle', symbolSize: 12, data: [{ coord: [values.length - 1, values.at(-1)], name: '今天' }], itemStyle: { color: '#4b86ff', borderColor: '#dce9ff', borderWidth: 2 }, label: { show: false } } : undefined,
+          lineStyle: { width: 2.6, color: '#315cdd' }, areaStyle: { color: 'rgba(49,92,221,.09)' },
+          markPoint: values.length ? { symbol: 'circle', symbolSize: 12, data: [{ coord: [values.length - 1, values.at(-1)], name: '今天' }], itemStyle: { color: '#315cdd', borderColor: '#dce9ff', borderWidth: 2 }, label: { show: false } } : undefined,
         },
         {
           name: '7日均线', type: 'line', smooth: true, showSymbol: false, data: rollingAverage(values),
@@ -458,21 +455,20 @@ onBeforeUnmount(() => {
 <style lang="scss" scoped>
 .dashboard-container {
   --panel: #ffffff;
-  --panel-strong: #ffffff;
-  --line: #e3eaf2;
-  --muted: #667085;
-  --text: #1d2939;
+  --line: var(--admin-border);
+  --muted: var(--admin-muted);
+  --text: var(--admin-text);
   min-width: 0;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
 .command-header {
-  min-height: 62px;
+  min-height: 50px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: 14px;
   margin-bottom: 16px;
   padding: 0 2px;
 }
@@ -482,7 +478,6 @@ onBeforeUnmount(() => {
 .metric-copy,
 .heading-title,
 .range-chip,
-.system-health,
 .refresh-button,
 .text-link,
 .panel-link {
@@ -492,8 +487,8 @@ onBeforeUnmount(() => {
 
 .command-title { gap: 12px; }
 .command-mark {
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   display: grid;
   place-items: center;
   color: #3478f6;
@@ -502,24 +497,24 @@ onBeforeUnmount(() => {
   border-radius: 12px;
   background: #eff6ff;
 }
-.command-title h1 { margin: 0; font-size: 25px; line-height: 1.2; letter-spacing: .5px; }
-.command-title p { margin: 5px 0 0; color: #667085; font-size: 11px; letter-spacing: 2px; }
-.command-meta { justify-content: flex-end; gap: 18px; color: var(--muted); font-size: 12px; }
-.system-health { gap: 6px; padding: 7px 10px; color: #067647; border: 1px solid #b7ebcf; border-radius: 8px; background: #f0fdf4; }
-.system-health .el-icon { font-size: 14px; }
+.command-title h1 { margin: 0; font-size: 22px; line-height: 1.2; letter-spacing: .5px; }
+.command-title p { margin: 5px 0 0; color: #667085; font-size: 12px; }
+.command-meta { justify-content: flex-end; gap: 10px; color: var(--muted); font-size: 13px; }
 .refresh-button {
   gap: 7px;
-  min-height: 38px;
+  min-height: 34px;
   padding: 0 14px;
-  color: #275dae;
+  color: var(--admin-text);
   font: inherit;
-  border: 1px solid #b9d1ff;
+  border: 1px solid var(--admin-border);
   border-radius: 8px;
-  background: #f5f9ff;
+  background: #fff;
   cursor: pointer;
   transition: background .18s ease, border-color .18s ease;
 }
 .refresh-button:hover:not(:disabled) { border-color: #78a8ff; background: #eaf2ff; }
+.refresh-button:last-child { background: var(--admin-primary); border-color: var(--admin-primary); color: white; }
+.refresh-button:last-child:hover { background: var(--el-color-primary-dark-2); }
 .refresh-button:focus-visible,
 .task-row:focus-visible,
 .text-link:focus-visible,
@@ -536,9 +531,9 @@ onBeforeUnmount(() => {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #ffffff;
-  box-shadow: 0 10px 26px rgba(16, 24, 40, .07);
+  box-shadow: var(--admin-panel-shadow);
 }
-.core-metric { position: relative; min-width: 0; padding: 22px 18px 18px; overflow: hidden; }
+.core-metric { position: relative; min-width: 0; padding: 18px 16px 15px; overflow: hidden; }
 .core-metric + .core-metric { border-left: 1px solid var(--line); }
 .metric-copy { position: relative; z-index: 1; gap: 12px; }
 .metric-icon {
@@ -554,18 +549,31 @@ onBeforeUnmount(() => {
   background: color-mix(in srgb, var(--accent) 13%, transparent);
 }
 .metric-label { display: block; color: #667085; font-size: 12px; }
-.core-metric strong { display: block; margin-top: 5px; font-size: clamp(22px, 2vw, 29px); line-height: 1.15; white-space: nowrap; }
-.core-metric small { display: block; margin-top: 6px; color: #667085; font-size: 11px; }
+.core-metric strong { display: block; margin-top: 5px; font-size: clamp(20px, 1.7vw, 28px); line-height: 1.15; overflow-wrap: anywhere; }
+.core-metric small { display: block; margin-top: 6px; color: #667085; font-size: 12px; }
 .core-metric small.positive { color: #067647; }
 .core-metric small.negative { color: #b42318; }
-.metric-spark { height: 72px; margin: 7px -4px -5px; }
-.tone-blue { --accent: #4f8cff; }
-.tone-violet { --accent: #8a63ff; }
-.tone-cyan { --accent: #16c6e8; }
+.metric-spark { height: 40px; margin: 15px 0 0; }
+.tone-blue { --accent: #315cdd; }
+.tone-violet { --accent: #7351cb; }
+.tone-cyan { --accent: #0a9a92; }
 .tone-amber { --accent: #f59e0b; }
 
-.dashboard-main-grid { position: relative; margin-bottom: 14px; padding-right: 300px; }
-.command-panel { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 10px 26px rgba(16, 24, 40, .06); }
+.dashboard-main-grid { margin-bottom: 14px; }
+@media (min-width: 1140px) {
+  .dashboard-container.has-trend {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 23vw, 350px);
+    column-gap: 16px;
+    align-items: start;
+    .command-header, .metric-strip { grid-column: 1 / -1; }
+    .dashboard-main-grid { display: contents; }
+    .decision-rail { grid-area: 3 / 2 / span 2 / 3; }
+    .insight-grid { grid-area: 4 / 1; }
+    .trend-panel { grid-area: 3 / 1; margin-bottom: 14px; }
+  }
+}
+.command-panel { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: var(--admin-panel-shadow); }
 .trend-panel { padding: 18px 18px 10px; }
 .panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .panel-heading.compact { align-items: center; }
@@ -573,11 +581,12 @@ onBeforeUnmount(() => {
 .heading-title > .el-icon { color: #5f9aff; font-size: 18px; }
 .panel-heading h2 { margin: 0; color: #1d2939; font-size: 16px; line-height: 1.35; }
 .panel-heading p { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
-.panel-heading > span { color: #667085; font-size: 11px; }
-.range-chip { gap: 7px; padding: 7px 10px; color: #667085; font-size: 11px; border: 1px solid #e3eaf2; border-radius: 7px; background: #f8fafc; }
-.trend-chart { height: 338px; }
+.panel-heading > span { color: #667085; font-size: 12px; }
+.range-chip { flex-shrink: 0; gap: 7px; padding: 7px 10px; color: #667085; font-size: 12px; border: 1px solid #e3eaf2; border-radius: 7px; background: #f8fafc; }
+.trend-chart { height: 300px; }
 
-.decision-rail { position: absolute; top: 0; right: 0; width: 286px; display: grid; grid-template-rows: auto 1fr; gap: 14px; }
+.decision-rail { display: grid; gap: 14px; min-width: 0; }
+.dashboard-container:not(.has-trend) .decision-rail { grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
 .task-panel,
 .risk-panel,
 .finance-panel,
@@ -623,9 +632,9 @@ onBeforeUnmount(() => {
 .task-copy b,
 .risk-row b { color: #344054; font-size: 12px; font-weight: 600; }
 .task-copy small,
-.risk-row small { margin-top: 3px; color: #667085; font-size: 11px; line-height: 1.35; }
+.risk-row small { margin-top: 3px; color: #667085; font-size: 12px; line-height: 1.35; }
 .task-count { color: #1d2939; font-size: 18px; font-weight: 700; }
-.task-count small { margin-left: 2px; color: #667085; font-size: 10px; font-weight: 400; }
+.task-count small { margin-left: 2px; color: #667085; font-size: 12px; font-weight: 400; }
 .task-arrow { color: #98a2b3; font-size: 12px; }
 .risk-list { display: grid; gap: 2px; }
 .risk-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 9px 0; }
@@ -633,65 +642,65 @@ onBeforeUnmount(() => {
 .risk-icon.healthy { color: #067647; background: #ecfdf3; }
 .risk-icon.notice { color: #087ea4; background: #e9f9fd; }
 .risk-icon.warning { color: #b42318; background: #fff0f0; }
-.risk-row em { font-size: 11px; font-style: normal; }
+.risk-row em { font-size: 12px; font-style: normal; }
 .risk-row em.healthy { color: #067647; }
 .risk-row em.notice { color: #087ea4; }
 .risk-row em.warning { color: #b42318; }
-.panel-link { width: 100%; justify-content: center; gap: 6px; margin-top: 8px; padding: 8px 0 0; color: #3478f6; font-size: 11px; border: 0; border-top: 1px solid #edf1f5; background: transparent; cursor: pointer; }
+.panel-link { width: 100%; justify-content: center; gap: 6px; margin-top: 8px; padding: 8px 0 0; color: #3478f6; font-size: 12px; border: 0; border-top: 1px solid #edf1f5; background: transparent; cursor: pointer; }
 
-.insight-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-right: 300px; }
+.insight-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .ranking-panel { grid-column: 1 / -1; }
-.text-link { gap: 4px; padding: 4px; color: #4f8cff; font-size: 11px; border: 0; background: transparent; cursor: pointer; }
+.text-link { gap: 4px; padding: 4px; color: #315cdd; font-size: 12px; border: 0; background: transparent; cursor: pointer; }
 .finance-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 14px; }
 .finance-total-card { position: relative; min-width: 0; padding: 12px 13px; overflow: hidden; border: 1px solid #e5ebf2; border-radius: 9px; background: #f8fafc; }
 .finance-total-card::before { position: absolute; top: 0; left: 0; width: 3px; height: 100%; content: ''; }
-.finance-total-card.receipt::before { background: #4f8cff; }
-.finance-total-card.payout::before { background: #8a63ff; }
+.finance-total-card.receipt::before { background: #315cdd; }
+.finance-total-card.payout::before { background: #7351cb; }
 .finance-total-card span,
 .finance-total-card small { display: block; }
-.finance-total-card span { color: #667085; font-size: 11px; }
-.finance-total-card strong { display: block; margin-top: 6px; color: #1d2939; font-size: 21px; font-weight: 700; letter-spacing: -.4px; }
-.finance-total-card small { min-height: 28px; margin-top: 5px; color: #667085; font-size: 10px; line-height: 1.4; }
+.finance-total-card span { color: #667085; font-size: 12px; }
+.finance-total-card strong { display: block; overflow-wrap: anywhere; margin-top: 6px; color: #1d2939; font-size: clamp(16px, 1.26vw, 21px); font-weight: 700; letter-spacing: -.4px; }
+.finance-total-card small { min-height: 28px; margin-top: 5px; color: #667085; font-size: 12px; line-height: 1.4; }
 .finance-body { display: grid; grid-template-columns: 136px minmax(0, 1fr); align-items: center; gap: 12px; margin-top: 12px; }
 .finance-chart { height: 136px; }
 .empty-ring { width: 122px; height: 122px; display: grid; align-content: center; justify-items: center; margin: 7px; border: 10px solid #e5edf8; border-radius: 50%; }
 .empty-ring span { color: #1d2939; font-size: 15px; font-weight: 700; }
-.empty-ring small { margin-top: 4px; color: #667085; font-size: 9px; }
+.empty-ring small { margin-top: 4px; color: #667085; font-size: 11px; }
 .finance-legend { display: grid; gap: 10px; }
-.finance-legend > div { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 8px; color: #667085; font-size: 11px; }
+.finance-legend > div { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 8px; color: #667085; font-size: 12px; }
 .legend-dot { width: 7px; height: 7px; border-radius: 50%; }
 .finance-legend b { color: #344054; font-weight: 600; }
-.finance-summary { display: grid; grid-template-columns: minmax(0, 1.5fr) auto auto; align-items: center; gap: 14px; margin-top: 10px; padding-top: 10px; color: #667085; font-size: 11px; border-top: 1px solid #edf1f5; }
+.finance-summary { display: grid; grid-template-columns: minmax(0, 1.5fr) auto auto; align-items: center; gap: 14px; margin-top: 10px; padding-top: 10px; color: #667085; font-size: 12px; border-top: 1px solid #edf1f5; }
 .finance-summary b { margin-left: 4px; color: #1d2939; }
 .finance-summary b.negative { color: #b42318; }
 
 .member-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
 .member-kpis > div { padding-right: 8px; }
 .member-kpis > div + div { padding-left: 12px; border-left: 1px solid #e8edf3; }
-.member-kpis span { display: block; color: #667085; font-size: 10px; }
+.member-kpis span { display: block; color: #667085; font-size: 12px; }
 .member-kpis b { display: inline-block; margin-top: 6px; color: #1d2939; font-size: 23px; }
-.member-kpis small { margin-left: 3px; color: #667085; font-size: 9px; }
+.member-kpis small { margin-left: 3px; color: #667085; font-size: 11px; }
 .region-list { display: grid; gap: 9px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #edf1f5; }
-.region-row { display: grid; grid-template-columns: 64px minmax(60px, 1fr) 52px; align-items: center; gap: 9px; color: #667085; font-size: 10px; }
+.region-row { display: grid; grid-template-columns: 64px minmax(60px, 1fr) 52px; align-items: center; gap: 9px; color: #667085; font-size: 12px; }
 .region-row b { color: #475467; font-weight: 500; text-align: right; }
 .region-row :deep(.el-progress-bar__outer) { background: #eaf0f7; }
-.region-row :deep(.el-progress-bar__inner) { background: #4f8cff; }
+.region-row :deep(.el-progress-bar__inner) { background: #315cdd; }
 .region-empty,
-.ranking-empty { min-height: 128px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; color: #667085; font-size: 11px; }
+.ranking-empty { min-height: 128px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; color: #667085; font-size: 12px; }
 .region-empty .el-icon,
 .ranking-empty .el-icon { font-size: 24px; }
 .product-ranking { display: grid; margin-top: 12px; }
 .product-header-row,
 .product-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 58px 58px 78px; align-items: center; gap: 8px; }
-.product-header-row { color: #667085; font-size: 9px; }
+.product-header-row { color: #667085; font-size: 11px; }
 .product-header-row > span:nth-child(n+3) { text-align: right; }
-.product-row { min-height: 32px; color: #667085; font-size: 10px; }
+.product-row { min-height: 32px; color: #667085; font-size: 12px; }
 .product-row + .product-row { border-top: 1px solid #edf1f5; }
 .rank-index { width: 20px; height: 20px; display: grid; place-items: center; color: #667085; border-radius: 6px; background: #eef2f6; }
-.rank-index.rank-1 { color: #ffc65b; background: rgba(245, 158, 11, .16); }
-.rank-index.rank-2 { color: #b7c8e2; background: rgba(124, 149, 185, .17); }
-.rank-index.rank-3 { color: #e59b77; background: rgba(206, 112, 72, .15); }
-.product-name { overflow: hidden; color: #475467; text-overflow: ellipsis; white-space: nowrap; }
+.rank-index.rank-1 { color: #855008; background: rgba(245, 158, 11, .16); }
+.rank-index.rank-2 { color: #51637c; background: rgba(124, 149, 185, .17); }
+.rank-index.rank-3 { color: #8a452a; background: rgba(206, 112, 72, .15); }
+.product-name { overflow: hidden; color: #475467; text-overflow: ellipsis; overflow-wrap: anywhere; }
 .product-orders,
 .product-quantity { text-align: right; }
 .product-row > b { color: #1d2939; font-weight: 600; text-align: right; }
@@ -699,16 +708,16 @@ onBeforeUnmount(() => {
 .dashboard-container :deep(.el-loading-mask) { background: rgba(255, 255, 255, .76); }
 
 @media (max-width: 1280px) {
-  .command-meta .update-time { display: none; }
+  .insight-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1139px) {
   .metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .core-metric:nth-child(3) { border-left: 0; border-top: 1px solid var(--line); }
   .core-metric:nth-child(4) { border-top: 1px solid var(--line); }
-  .dashboard-main-grid { padding-right: 0; }
+
   .decision-rail { position: static; width: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; margin-top: 14px; }
-  .insight-grid { margin-right: 0; }
+
 }
 
 @media (max-width: 900px) {
@@ -719,7 +728,7 @@ onBeforeUnmount(() => {
 @media (max-width: 720px) {
   .command-header { align-items: flex-start; flex-direction: column; }
   .command-meta { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
-  .command-meta .update-time { display: inline; }
+
   .metric-strip,
   .decision-rail,
   .insight-grid { grid-template-columns: 1fr; }
@@ -730,6 +739,11 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 520px) {
+  .product-ranking { overflow-x: auto; }
+  .product-header-row, .product-row { min-width: 365px; }
+  .member-kpis { grid-template-columns: 1fr; }
+  .member-kpis > div + div { border: 0; padding: 0; }
+  .region-row { grid-template-columns: minmax(32px, 60px) minmax(14px, 1fr) auto; }
   .finance-totals,
   .finance-body { grid-template-columns: 1fr; }
   .finance-chart,

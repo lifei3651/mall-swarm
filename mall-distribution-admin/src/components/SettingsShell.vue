@@ -35,14 +35,14 @@ const search = () => router.push({
 })
 </script>
 <style scoped lang="scss">
-.settings-shell { min-height:calc(100vh - 112px); background:#fff; border:1px solid var(--admin-border); border-radius:8px; }
-.settings-toolbar { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:20px 32px; border-bottom:1px solid var(--admin-border); }
+.settings-shell { background:#fff; border:1px solid var(--admin-border); border-radius:var(--admin-radius); box-shadow:var(--admin-panel-shadow); }
+.settings-toolbar { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:18px var(--admin-gutter); border-bottom:1px solid var(--admin-border); }
 h1 { margin:0; font-size:20px; font-weight:600; }
 .settings-search { display:flex; gap:6px; width:280px; max-width:100%; }
 .settings-search :deep(.el-input) { min-width:0; }
 .settings-search :deep(.el-button) { width:32px; padding:0; flex-shrink:0; }
-.settings-body { min-width:0; padding:28px 32px; }
-.settings-body :deep(.page-container) { padding:0; min-height:0; border:0; }
+.settings-body { min-width:0; padding:var(--admin-gutter); }
+.settings-body :deep(.page-container) { padding:0; min-height:0; border:0; box-shadow:none; }
 .settings-body :deep(.el-card) { box-shadow:none!important; }
 .settings-body :deep(.el-form-item__content) { min-width:0; }
 .settings-body :deep(.el-radio-group) { display:flex; flex-wrap:wrap; row-gap:8px; }

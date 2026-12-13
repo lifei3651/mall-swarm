@@ -69,9 +69,6 @@ onMounted(load)
 <style src="../assets/account-forms.css"></style>
 <style scoped>
 .real-name-page { width:min(620px,calc(100% - 28px)); }
-.sub-page-head { display:grid; grid-template-columns:40px 1fr 40px; align-items:center; margin-bottom:14px; }
-.sub-page-head h2 { margin:0; text-align:center; font-size:19px; }
-.sub-page-head button { width:40px; height:40px; display:grid; place-items:center; padding:0; background:#fff; border:0; border-radius:50%; }
 .verified-card { padding:30px; color:#0f6e50; background:#ecf9f4; border:1px solid #bce9d7; border-radius:18px; text-align:center; }
 .verified-card h3 { margin:12px 0 8px; }
 .verified-card p { font-weight:700; }

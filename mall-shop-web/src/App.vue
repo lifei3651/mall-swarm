@@ -14,6 +14,7 @@
           :to="item.path"
           :class="{ 'desktop-cart-link': item.type === 'cart' }"
         >
+          <component :is="navIcon(item.type)" :size="17" aria-hidden="true" />
           <span>{{ item.label }}</span>
           <span v-if="item.type === 'cart' && count" class="desktop-cart-badge">{{ count > 99 ? '99+' : count }}</span>
         </RouterLink>
@@ -283,19 +284,19 @@ main { min-height: calc(100vh - 120px); }
 .brand-logo { display:block; width:auto; max-width:136px; height:38px; object-fit:contain; }
 .desktop-site-header { display:flex; }
 .desktop-brand { flex:0 0 auto; min-width:0; }
-.desktop-main-nav { align-items:center; }
-.desktop-main-nav a { position:relative; display:inline-flex; align-items:center; min-height:40px; white-space:nowrap; }
-.desktop-cart-link { padding-right:8px; }
-.desktop-cart-badge { position:absolute; top:1px; right:-8px; display:grid; place-items:center; min-width:17px; height:17px; padding:0 4px; color:#fff; background:var(--brand-primary); border:2px solid #fff; border-radius:999px; font-size:9px; font-weight:800; line-height:1; }
+.desktop-main-nav { align-items:center; gap:4px; margin-left:12px; }
+.desktop-main-nav a { position:relative; display:inline-flex; align-items:center; min-height:40px; padding:0 14px; gap:6px; border-radius:var(--shop-control-radius); white-space:nowrap; }
+.desktop-main-nav a:hover, .desktop-main-nav a.router-link-active { color:var(--brand-primary); background:var(--brand-primary-soft); }
+.desktop-cart-badge { position:absolute; top:-3px; right:-4px; display:grid; place-items:center; min-width:17px; height:17px; padding:0 4px; color:#fff; background:var(--brand-primary); border:2px solid #fff; border-radius:999px; font-size:9px; font-weight:800; line-height:1; }
 .desktop-auth-actions { display:flex; align-items:center; gap:9px; margin-left:auto; }
 .desktop-login-link,.desktop-register-link,.desktop-account-link { min-height:38px; display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:0 14px; border-radius:10px; font-size:13px; font-weight:800; white-space:nowrap; }
 .desktop-login-link,.desktop-account-link { color:var(--ink); background:#fff; border:1px solid var(--line); }
 .desktop-register-link { color:#fff; background:var(--brand-primary); border:1px solid var(--brand-primary); }
 .desktop-login-link:hover,.desktop-account-link:hover { color:var(--brand-primary); border-color:var(--brand-primary); }
 .desktop-register-link:hover { background:var(--brand-primary-dark); border-color:var(--brand-primary-dark); }
-.site-footer { padding: 18px 16px calc(62px + env(safe-area-inset-bottom)); text-align: center; color: #999; font-size: 12px; background: #f7f7f7; }
+.site-footer { padding: 20px 16px calc(22px + env(safe-area-inset-bottom)); text-align: center; color: var(--muted); font-size: 12px; background: var(--surface); border-top:1px solid var(--line); }
 .footer-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 9px; }
-.footer-links a, .records a { color: #777; text-decoration: none; }
+.footer-links a, .records a { color: var(--muted); text-decoration: none; }
 .site-footer p { margin: 6px 0; }
 .records { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; }
 .bottom-cart-icon { position:relative; display:inline-flex; }
@@ -317,6 +318,31 @@ main { min-height: calc(100vh - 120px); }
 .update-dialog ul { margin:14px 0 0; padding:12px 12px 12px 30px; color:#475467; background:#f8fafc; border-radius:12px; font-size:13px; line-height:1.7; }
 .update-dialog .update-error { margin-top:10px; color:#b42318; }
 .update-primary,.update-later { width:100%; min-height:44px; margin-top:16px; border-radius:12px; font-size:14px; font-weight:800; cursor:pointer; }
-.update-primary { color:#fff; background:#0f766e; border:0; }
+.update-primary { color:#fff; background:var(--shop-button-bg, var(--brand-primary)); border:0; }
 .update-later { margin-top:8px; color:#667085; background:#fff; border:1px solid #d0d5dd; }
+
+.desktop-brand > span:last-child, .desktop-account-link span {
+  max-width: min(18vw, 220px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (min-width: 921px) and (max-width: 1100px) {
+  .desktop-site-header { gap: 8px; }
+  .desktop-brand > span:last-child, .desktop-account-link span { max-width: 108px; }
+  .desktop-main-nav a { padding: 0 8px; }
+}
+@media (max-width: 920px) {
+  .bottom-nav a { gap: 4px; font-weight: 500; }
+  .bottom-nav a.router-link-active { font-weight: 700; color: var(--brand-primary); }
+  .bottom-nav a.router-link-active::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    width: 24px;
+    height: 3px;
+    border-radius: 0 0 4px 4px;
+    background: currentColor;
+  }
+}
 </style>

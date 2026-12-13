@@ -39,8 +39,8 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.invite-dialog-mask { position:fixed; inset:0; z-index:10000; display:grid; place-items:center; padding:18px; background:rgba(20,27,38,.5); backdrop-filter:blur(3px); }
-.invite-dialog { width:min(380px,100%); max-height:calc(100dvh - 36px); overflow:auto; padding:20px; background:#fff; border-radius:22px; box-shadow:0 24px 70px rgba(20,27,38,.26); }
+.invite-dialog-mask { position:fixed; inset:0; z-index:10000; display:grid; place-items:center; padding:18px; background:var(--shop-scrim); backdrop-filter:blur(3px); }
+.invite-dialog { width:min(380px,100%); max-height:calc(100dvh - 36px); overflow:auto; padding:20px; background:#fff; border-radius:var(--shop-card-radius); box-shadow:0 24px 70px rgba(20,27,38,.26); }
 .invite-dialog header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:17px; }
 .invite-dialog h3 { margin:0; color:var(--ink); font-size:20px; }
 .invite-dialog header p { margin:5px 0 0; color:var(--muted); font-size:12px; }

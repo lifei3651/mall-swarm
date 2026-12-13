@@ -407,20 +407,21 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .orders-page { width: min(760px, calc(100% - 40px)); max-width: 760px; min-width: 0; overflow-x: hidden; }
-.orders-head { display: grid; grid-template-columns: 34px 1fr 34px; align-items: center; margin-bottom: 10px; }
-.orders-head h2 { margin: 0; text-align: center; font-size: 21px; }
-.back-link { display: grid; place-items: center; width: 34px; height: 34px; color: var(--ink); background: #f1f3f6; border: 1px solid #e3e7ed; border-radius: 50%; }
-.refresh-btn { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; color: var(--ink); background: #f1f3f6; border: 1px solid #e3e7ed; border-radius: 50%; cursor: pointer; }
+@supports (overflow: clip) { .orders-page { overflow-x: clip; } }
+.orders-head { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; margin-bottom: 10px; }
+.orders-head h2 { margin: 0; text-align: center; font-size: 18px; }
+.back-link { display: grid; place-items: center; width: 40px; height: 40px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 50%; }
+.refresh-btn { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 50%; cursor: pointer; }
 .refresh-btn:disabled { opacity: .5; cursor: not-allowed; }
 .refresh-btn.spinning svg { animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .order-tabs-shell { position: sticky; top: 0; z-index: 5; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
 .order-tabs { display: flex; width: 100%; max-width: 100%; gap: 3px; padding: 0 6px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; background: #fff; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .order-tabs::-webkit-scrollbar { display: none; }
-.order-tabs a { position: relative; flex: 1 0 auto; min-width: 62px; padding: 13px 7px 11px; color: var(--muted); text-align: center; font-size: 13px; white-space: nowrap; border-bottom: 2px solid transparent; }
+.order-tabs a { position: relative; flex: 1 0 auto; min-width: 62px; padding: 13px 7px 11px; color: var(--muted); text-align: center; font-size: 14px; white-space: nowrap; border-bottom: 2px solid transparent; }
 .order-tabs a.active { color: var(--accent, #e7193f); border-bottom-color: var(--accent, #e7193f); font-weight: 800; }
 .order-tabs em { position: absolute; top: 4px; margin-left: 1px; color: var(--accent, #e7193f); font-size: 9px; font-style: normal; }
-.order-card-list { display: grid; gap: 8px; margin-top: 10px; }
+.order-card-list { display: grid; gap: 12px; margin-top: 12px; grid-template-columns:minmax(0,1fr); }
 .order-card { overflow: hidden; }
 .order-actions :disabled { opacity: .55; }
 .order-action-toast { position: fixed; left: 50%; bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 30; transform: translateX(-50%); padding: 9px 14px; border-radius: 999px; color: #fff; background: rgba(24, 31, 42, .88); font-size: 12px; white-space: nowrap; }
@@ -433,6 +434,14 @@ onBeforeUnmount(() => {
   .orders-page { width: 100%; max-width: 100%; padding-top: 10px; }
   .orders-head { padding: 0 12px; }
   .order-tabs-shell { border-width: 1px 0; border-radius: 0; }
-  .order-card-list { padding: 0 9px; }
+  .order-card-list { padding: 0 12px; }
+}
+
+@media (min-width:921px) {
+  .order-tabs-shell { top:64px; }
+}
+@media (max-width:360px) {
+  .order-card-list { padding:0 8px; }
+  .order-card { padding:10px; }
 }
 </style>

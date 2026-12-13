@@ -38,6 +38,6 @@ const changeDistrict = (value) => update(value ? [province.value, city.value, va
 
 <style scoped>
 .china-region-select { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.field:disabled { background: #f4f6f5; color: #9ca3af; cursor: not-allowed; }
+.field:disabled { background: var(--shop-page-bg); color: #9ca3af; cursor: not-allowed; }
 @media (max-width: 680px) { .china-region-select { grid-template-columns: 1fr; } }
 </style>

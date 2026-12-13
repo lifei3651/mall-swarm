@@ -111,9 +111,6 @@ const save = async () => {
 
 <style src="../assets/account-forms.css"></style>
 <style scoped>
-.sub-page-head { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; margin-bottom: 14px; }
-.sub-page-head h2 { margin: 0; text-align: center; font-size: 19px; }
-.sub-page-head button { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; background: #fff; border: 0; border-radius: 50%; }
 .form-panel { border: 0; border-radius: 16px; }
 .form-hint { color: var(--muted); font-size: 12px; margin: 0 0 14px; }
 .sms-btn { border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }

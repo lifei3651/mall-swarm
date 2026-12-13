@@ -19,7 +19,7 @@ function color(value, fallback) {
 }
 const presets = {
   'lingqi-green': ['#16734b', '#f5f6f7', '#ffffff', '16rpx'],
-  'retail-red': ['#e7193f', '#f5f6f7', '#ffffff', '24rpx'],
+  'retail-red': ['#e7193f', '#f4f6f9', '#ffffff', '32rpx'],
   'fresh-green': ['#0f766e', '#f1f7f5', '#f8fffc', '36rpx'],
   'premium-gold': ['#9a6a22', '#f7f4ef', '#fffcf6', '12rpx'],
   'soft-purple': ['#7c3aed', '#f7f4fb', '#fcf9ff', '40rpx']

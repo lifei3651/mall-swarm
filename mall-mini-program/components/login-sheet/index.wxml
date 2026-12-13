@@ -22,10 +22,10 @@
         <block wx:else>
           <view class="registration-identity-row">
             <button class="registration-avatar" open-type="chooseAvatar" bindchooseavatar="chooseProfileAvatar" disabled="{{profileSaving}}" aria-label="重新选择微信头像">
-              <image src="{{profileAvatar || '/assets/profile/user-round.png'}}" mode="aspectFill" />
+              <image class="registration-avatar-photo" src="{{profileAvatar || '/assets/profile/user-round.png'}}" mode="aspectFill" />
               <text>更换头像</text>
             </button>
-            <view class="registration-field"><text>昵称</text><input name="nickname" type="nickname" value="{{profileNickname}}" focus="{{profileNicknameFocus}}" bindinput="profileNicknameInput" bindblur="profileNicknameBlur" disabled="{{profileSaving}}" maxlength="20" placeholder="点击使用微信昵称" aria-label="昵称，可使用微信昵称或手动填写" /></view>
+            <view class="registration-field"><text class="registration-label">昵称</text><input name="nickname" type="nickname" class="registration-input" value="{{profileNickname}}" focus="{{profileNicknameFocus}}" bindinput="profileNicknameInput" bindblur="profileNicknameBlur" disabled="{{profileSaving}}" maxlength="20" placeholder="点击使用微信昵称" aria-label="昵称，可使用微信昵称或手动填写" /></view>
           </view>
           <view wx:if="{{profileError}}" class="login-error" role="alert">{{profileError}}</view>
           <button class="login-button profile-complete" form-type="submit" disabled="{{profileSaving}}" loading="{{profileSaving}}">完成</button>

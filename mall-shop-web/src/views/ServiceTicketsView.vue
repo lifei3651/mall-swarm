@@ -181,4 +181,10 @@ onMounted(async () => {
 .support-page .contact-lines { align-items:flex-start; }
 .support-page .error button { display:block; margin:8px auto; min-height:44px; border:0; background:transparent; color:var(--brand-primary); }
 .support-page button:focus-visible,.support-page select:focus-visible { outline:2px solid var(--brand-primary); outline-offset:2px; }
+
+.support-page .page-head { min-height: 44px; align-items: center; }
+.contact-card .contact-lines { display: grid; gap: 6px; overflow-wrap: anywhere; }
+.create-card .choice-row { gap: 12px; }
+.create-card select { max-width: 65%; }
+.support-page .ticket-card { overflow-wrap: anywhere; }
 </style>
