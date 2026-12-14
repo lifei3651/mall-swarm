@@ -43,7 +43,17 @@ describe('商城订单取消入口', () => {
     expect(start).toBeGreaterThan(0)
     expect(end).toBeGreaterThan(start)
     const context = { isMerchantUser: { value: false } }
-    vm.runInNewContext(source.slice(start, end) + '\nthis.policy = { remainingShipmentQuantity, canShipOrder }', context)
+    vm.runInNewContext(source.slice(start, end) + '\nthis.policy = { remainingShipmentQuantity, canShipOrder, packingLines, refundResultLabel }', context)
+    const partial = { order: {status: 1, payAmount: '89.01'},
+      items: [{id: 11, productName: 'A', quantity: 1, totalAmount: '89.00'}, {id: 12, productName: 'B', quantity: 1, totalAmount: '0.01'}],
+      afterSales: [{applyType: 4, status: 1, refundQuantity: 1, refundAmount: '89.00', items: [{orderItemId: '11', refundQuantity: 1}]}] }
+    expect(context.policy.refundResultLabel(partial)).toBe('部分退款')
+    expect(context.policy.remainingShipmentQuantity(partial)).toBe(1)
+    expect(context.policy.packingLines(partial).map(line => line.item.productName)).toEqual(['B'])
+    expect(context.policy.canShipOrder(partial)).toBe(true)
+    partial.afterSales.push({applyType:4,status:1,refundQuantity:1,refundAmount:'0.01',items:[{orderItemId:12,refundQuantity:1}]})
+    expect(context.policy.refundResultLabel(partial)).toBe('全额退款')
+    expect(context.policy.canShipOrder(partial)).toBe(false)
     const row = { order: { status: 1 }, items: [{ quantity: 2 }], afterSales: [{ applyType: 4, status: 1, refundQuantity: 1 }] }
     expect(context.policy.remainingShipmentQuantity(row)).toBe(1)
     expect(context.policy.canShipOrder(row)).toBe(true)

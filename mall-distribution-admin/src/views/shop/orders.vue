@@ -81,7 +81,7 @@
             <template #default="{ row }">
               <div class="order-item-cell-list">
                 <div v-for="item in row.items || []" :key="item.id" class="order-item-cell product-name-item">
-                  <strong>{{ item.productName || '商品' }}</strong>
+                  <strong>{{ item.productName || '商品' }}<small v-if="approvedLineQuantity(row, item)" class="refund-line">已退 {{ approvedLineQuantity(row, item) }} 件</small></strong>
                 </div>
               </div>
             </template>
@@ -353,6 +353,14 @@
             </div>
           </div>
         </el-form-item>
+        <el-form-item v-if="hasApprovedRefund(currentOrder)" label="待发商品">
+          <div v-if="packingLines(currentOrder).length">
+            <div v-for="line in packingLines(currentOrder)" :key="line.item.id">
+              {{ line.item.productName }} · {{ formatProductSpec(line.item) }} × {{ line.quantity }}
+            </div>
+          </div>
+          <span v-else>请对照退款明细和已有包裹核实剩余商品。</span>
+        </el-form-item>
         <el-form-item label="发货方式">
           <el-radio-group v-model="shipMode">
             <el-radio-button value="MANUAL">手工录入运单</el-radio-button>
@@ -502,6 +510,10 @@
           show-icon
           class="after-sale-action-alert"
         />
+        <ReturnAddressCheck
+          v-if="auditDialogVisible && auditForm.status === 1 && [2, 3].includes(Number(currentAfterSale?.applyType))"
+          :key="currentAfterSale.id" :sale-id="currentAfterSale.id" :can-configure="appStore.hasPermission('shop:product')"
+        />
         <el-form-item v-if="afterSaleProofUrls(currentAfterSale).length" label="图片凭证">
           <div class="after-sale-proof-grid">
             <el-image
@@ -633,6 +645,12 @@
               ¥{{ money(bonusFinance.finance?.bonusAmount) }}
             </span>
           </el-descriptions-item>
+          <template v-if="Number(bonusFinance.finance?.refundAmount) > 0">
+            <el-descriptions-item label="已退款" :span="2">¥{{ money(bonusFinance.finance.refundAmount) }}</el-descriptions-item>
+            <el-descriptions-item label="订单净收款" :span="2">
+              {{ bonusFinance.finance.netPayAmount == null ? '待核对' : '¥' + money(bonusFinance.finance.netPayAmount) }}
+            </el-descriptions-item>
+          </template>
         </el-descriptions>
 
         <el-alert
@@ -788,6 +806,7 @@
 </template>
 
 <script setup>
+import ReturnAddressCheck from './ReturnAddressCheck.vue'
 import { couponRefundPreview } from '@/utils/couponAmounts'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -1008,11 +1027,24 @@ const orderedQuantity = (row) => (row?.items || []).reduce((sum, item) => sum + 
 const isFullRefund = (row) => hasApprovedRefund(row) && (
   (orderedQuantity(row) > 0 && approvedRefundQuantity(row) >= orderedQuantity(row))
   || (Number(row?.order?.payAmount || 0) > 0
-    && approvedRefundAmount(row) >= Number(row.order.payAmount) - 0.01)
+    && Math.round(approvedRefundAmount(row) * 100) >= Math.round(Number(row.order.payAmount) * 100))
 )
 const refundResultLabel = (row) => isFullRefund(row) ? '全额退款' : '部分退款'
 const shippedQuantity = (row) => shipmentRows(row).reduce((sum, item) => sum + Number(item?.shipmentQuantity || 0), 0)
 const remainingShipmentQuantity = (row) => Math.max(0, orderedQuantity(row) - approvedRefundQuantity(row) - shippedQuantity(row))
+// 包裹只记录总件数，已有发货时不能倒推每个规格的未发件数。
+const approvedLineQuantity = (row, item) => approvedAfterSales(row)
+  .flatMap(sale => sale.items || [])
+  .filter(line => item.id != null && String(line.orderItemId) === String(item.id))
+  .reduce((sum, line) => sum + Number(line.refundQuantity || 0), 0)
+const packingLines = (row) => {
+  const lines = (row?.items || []).map(item => {
+    const refunded = approvedLineQuantity(row, item)
+    return { item, refunded, quantity: Math.max(0, Number(item.quantity || 0) - refunded) }
+  })
+  if (shipmentRows(row).length || lines.reduce((sum, line) => sum + line.refunded, 0) !== approvedRefundQuantity(row)) return []
+  return lines.filter(line => line.quantity > 0)
+}
 const canMerchantFulfill = (row) => !isMerchantUser.value || row?.merchantFulfillmentAllowed !== false
 const canShipOrder = (row) => canMerchantFulfill(row) && !hasPendingAfterSale(row)
   && [1, 2].includes(Number(row?.order?.status))
@@ -1770,6 +1802,7 @@ onBeforeUnmount(() => {
   padding: 7px 0;
 }
 
+.refund-line { margin-left: 6px; color: var(--admin-muted); white-space: nowrap; }
 .product-name-item strong {
   color: var(--admin-text);
   line-height: 1.45;

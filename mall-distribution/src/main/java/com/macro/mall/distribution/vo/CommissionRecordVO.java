@@ -17,6 +17,10 @@ public class CommissionRecordVO implements Serializable {
 
     private Long ruleVersionId;
 
+    /** 仅表示满足时间条件的下限，不代表实际到账。 */
+    private LocalDateTime earliestSettlementAt;
+    private String settlementHint;
+
     /** 记录ID */
     private Long id;
 

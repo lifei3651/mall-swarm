@@ -71,6 +71,25 @@ describe('业务模式设置保存保护', () => {
     w.vm.reset(); expect(w.vm.form.flashSaleEnabled).toBe(0)
     expect(api.leaveGuard.mock.calls[0][0].value).toBe(false); w.unmount()
   })
+  it('保存前和确认时只展示所改开关影响，不将说明提交给服务端', async () => {
+    const w = mounted(); await flushPromises()
+    expect(w.find('.impact-preview').exists()).toBe(false)
+    w.vm.form.balanceTransactionsEnabled = 0
+    w.vm.form.multiMerchantEnabled = 0
+    await flushPromises()
+    const hint = w.get('.impact-preview').text()
+    expect(hint).toContain('待付款订单')
+    expect(hint).toContain('待履约订单')
+    expect(hint).not.toContain('已发券')
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockRejectedValue('cancel')
+    await w.vm.save()
+    expect(confirm.mock.calls[0][0]).toContain('原路退款')
+    expect(confirm.mock.calls[0][0]).not.toContain('新订单用券')
+    expect(api.saveTenantBusinessModes).not.toHaveBeenCalled()
+    w.vm.reset(); await flushPromises()
+    expect(w.find('.impact-preview').exists()).toBe(false)
+    w.unmount()
+  })
   it('取消影响确认不提交并保留草稿', async () => {
     const w = mounted(); await flushPromises(); w.vm.form.flashSaleEnabled = 1
     vi.spyOn(ElMessageBox, 'confirm').mockRejectedValue('cancel')

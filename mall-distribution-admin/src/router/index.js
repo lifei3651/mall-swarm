@@ -228,7 +228,7 @@ const routes = [
             path: 'settle',
             name: 'CommissionSettle',
             component: () => import('@/views/commission/settle.vue'),
-            meta: { title: '待结算奖金（收货后7天）', permission: 'commission:manage' },
+            meta: { title: '待结算奖金', permission: 'commission:manage' },
           },
         ],
       },

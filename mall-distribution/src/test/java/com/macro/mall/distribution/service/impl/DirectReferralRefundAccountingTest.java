@@ -182,6 +182,27 @@ class DirectReferralRefundAccountingTest {
     }
 
     @Test
+    void refundOnlyLineAOfTwoKeepsOneCentAsNetPayment() {
+        order.setCouponClaimId(null);
+        order.setTotalAmount(money("89.01"));
+        order.setPayAmount(money("89.01"));
+        order.setDiscountAmount(money("0.00"));
+        order.setFreightAmount(money("0.00"));
+        finance.setPayAmount(order.getPayAmount());
+        orderItems.clear();
+        orderItems.add(orderItem(11L, "NONE", "89.00", "0.00", 1));
+        orderItems.add(orderItem(12L, "NONE", "0.01", "0.00", 1));
+        when(commissionRecordDao.selectByOrderId(order.getId())).thenReturn(List.of());
+        var dto = request("AS-ONLY-A", 11L, 1, "89.00", "0.00");
+        dto.setBonusBaseAmount(BigDecimal.ZERO);
+        service.saveRefund(dto);
+        assertMoney("89.01", finance.getPayAmount());
+        assertMoney("89.00", finance.getRefundAmount());
+        assertMoney("0.01", finance.getNetPayAmount());
+        assertEquals(1, refunds.size());
+    }
+
+    @Test
     void refundOfNonparticipatingGoodsDoesNotTakeBackInviterCommission() {
         service.saveRefund(request("AS-NONE", 12L, 1, "25.00", "0.00"));
 

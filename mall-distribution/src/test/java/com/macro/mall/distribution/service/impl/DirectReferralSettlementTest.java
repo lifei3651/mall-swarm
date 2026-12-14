@@ -3,6 +3,8 @@ package com.macro.mall.distribution.service.impl;
 import com.macro.mall.distribution.bonus.DirectReferralRuleConfig;
 import com.macro.mall.distribution.dao.*;
 import com.macro.mall.distribution.dto.AssetChangeDTO;
+import com.macro.mall.distribution.dto.CommissionQueryDTO;
+import com.macro.mall.distribution.dto.SettlementOrder;
 import com.macro.mall.distribution.entity.*;
 import com.macro.mall.distribution.service.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,6 +61,55 @@ class DirectReferralSettlementTest {
         when(accountDao.selectByAgentIdForUpdate(40L)).thenReturn(new DmsAgentAccount());
         when(clawbackDao.updateDebtAfterOffset(anyLong(), any(), any(), anyInt())).thenReturn(1);
         when(clawbackDao.insert(any())).thenReturn(1);
+    }
+
+    @Test void showsLaterOfSevenDayWindowAndFourteenDayProtectionWithoutLockingOrPaying() {
+        var row = new SettlementOrder();
+        row.setId(20L); row.setStatus(3); row.setTenantId(1L);
+        LocalDateTime receive = LocalDateTime.now().minusDays(8);
+        row.setReceiveTime(receive);
+        var window = new ShopAfterSaleWindowPolicy.Window("RECEIVED", 7);
+        when(afterSaleWindowPolicy.resolve(1L)).thenReturn(window);
+        when(afterSaleWindowPolicy.deadline(row, window)).thenReturn(receive.plusDays(7));
+        when(recordDao.selectByQuery(any())).thenReturn(List.of(record));
+        when(recordDao.selectSettlementOrdersScoped(1L, List.of(20L))).thenReturn(List.of(row));
+        var version = new DmsCommissionRuleVersion();
+        when(ruleVersionDao.selectById(1L, 30L)).thenReturn(version);
+        when(directReferralConfigService.readSnapshot(1L, version)).thenReturn(
+                new DirectReferralRuleConfig(true, new BigDecimal("0.1"), "ALL_ORDERS", 14));
+        var query = new CommissionQueryDTO();
+        query.setPageNum(null);
+        var result = service.getCommissionRecords(query).get(0);
+        assertEquals(receive.plusDays(14), result.getEarliestSettlementAt());
+        assertTrue(result.getSettlementHint().contains("14天"));
+        assertFalse(result.getSettlementHint().contains("售后期未结束"));
+        row.setOpenAfterSale(true);
+        when(afterSaleWindowPolicy.deadline(row, window)).thenReturn(receive.plusDays(21));
+        result = service.getCommissionRecords(query).get(0);
+        assertEquals(receive.plusDays(21), result.getEarliestSettlementAt());
+        assertTrue(result.getSettlementHint().contains("售后处理中"));
+        row.setStatus(2); row.setReceiveTime(null);
+        result = service.getCommissionRecords(query).get(0);
+        assertNull(result.getEarliestSettlementAt());
+        assertTrue(result.getSettlementHint().contains("确认收货"));
+        verify(directReferralConfigService, never()).frozen(any(), any());
+        verifyNoInteractions(accountService, memberAssetService);
+    }
+
+    @Test void pendingPagePreservesTotalAndDoesNotGuessMissingRules() {
+        var page = new com.github.pagehelper.Page<DmsCommissionRecord>(2, 10);
+        page.setTotal(11); page.add(record);
+        var row = new SettlementOrder();
+        row.setId(20L); row.setTenantId(1L); row.setStatus(3); row.setReceiveTime(LocalDateTime.now());
+        record.setRuleVersionId(null);
+        when(recordDao.selectByQuery(any())).thenReturn(page);
+        when(recordDao.selectSettlementOrdersScoped(1L, List.of(20L))).thenReturn(List.of(row));
+        var result = com.macro.mall.common.api.CommonPage.restPage(service.getCommissionRecords(new CommissionQueryDTO()));
+        assertEquals(11L, result.getTotal());
+        assertEquals(2, result.getPageNum());
+        assertNull(result.getList().get(0).getEarliestSettlementAt());
+        assertTrue(result.getList().get(0).getSettlementHint().contains("规则待核对"));
+        verifyNoInteractions(accountService, memberAssetService);
     }
 
     @Test void everySettlementEntryRejectsUnreceivedOrder() {

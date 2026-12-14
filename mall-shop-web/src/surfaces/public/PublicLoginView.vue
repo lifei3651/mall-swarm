@@ -15,6 +15,17 @@
       </div>
 
       <form class="auth-form" @submit.prevent="submit">
+        <section v-if="conflict && invitationModeLoaded && invitationEnabled" class="inviter-card invite-choices" aria-live="polite">
+          <strong>收到两份邀请，请选择邀请人</strong>
+          <p>已有邀请关系不会改变。选择放弃后，本次分享不参与绑定。</p>
+          <button v-for="(option, index) in options" :key="option.code" type="button"
+            :disabled="!option.name || loading" @click="resolveInvite(index ? 'new' : 'keep')">
+            {{ index ? '使用本次邀请' : '保留原邀请' }} · {{ option.name || (checking ? '核对中…' : '核对失败') }}
+            <small>{{ option.code }}</small>
+          </button>
+          <div><button v-if="!checking && options.some(item => !item.name)" type="button" @click="syncInvite">重新核对</button>
+            <button type="button" @click="resolveInvite('skip')">不使用本次邀请</button></div>
+        </section>
         <template v-if="!isRegister && loginType === 'password'">
           <label for="public-login-account">手机号或登录账号</label>
           <input id="public-login-account" v-model.trim="loginForm.account" autocomplete="username" placeholder="请输入手机号或登录账号" />
@@ -41,7 +52,7 @@
           <input id="public-register-password" v-model="registerForm.password" type="password" autocomplete="new-password" minlength="6" maxlength="32" placeholder="请输入6至32位密码" />
           <label for="public-register-confirm">确认登录密码</label>
           <input id="public-register-confirm" v-model="confirmPassword" type="password" autocomplete="new-password" minlength="6" maxlength="32" placeholder="请再次输入登录密码" />
-          <template v-if="invitationEnabled"><label for="public-register-invite">邀请码（选填）</label>
+          <template v-if="invitationEnabled && !conflict"><label for="public-register-invite">邀请码（选填）</label>
           <div class="inline-field invite-field">
             <input
               id="public-register-invite"
@@ -95,10 +106,10 @@
           <p v-if="isRegister" class="field-help">可与短信验证码任意顺序填写，提交注册时统一校验</p>
         </div>
 
-        <p v-if="isRegister && invitationModeError" class="form-message error" role="alert">{{ invitationModeError }} <button class="ui-button--secondary" type="button" @click="loadInvitationMode">重试</button></p>
+        <p v-if="(isRegister || conflict) && invitationModeError" class="form-message error" role="alert">{{ invitationModeError }} <button class="ui-button--secondary" type="button" @click="loadInvitationMode">重试</button></p>
         <p v-if="error" class="form-message error" role="alert">{{ error }}</p>
         <p v-if="success" class="form-message success" role="status">{{ success }}</p>
-        <button class="submit-button" type="submit" :disabled="loading || inviterLoading || (isRegister && !invitationModeLoaded)">{{ submitButtonText }}</button>
+        <button class="submit-button" type="submit" :disabled="loading || inviterLoading || !!conflict || (isRegister && !invitationModeLoaded)">{{ submitButtonText }}</button>
       </form>
 
       <footer class="auth-footer">
@@ -118,6 +129,7 @@ import { normalizeLoginAccountInput, validateLoginAccount } from '@/utils/loginA
 import { isValidMainlandPhone, normalizeMainlandPhone } from '@/utils/phone'
 import { safeShopRedirect } from '@/utils/safeRedirect'
 import { applyShopSession } from '@/utils/shopSession'
+import { invitationState, chooseInvitation, clearInvitation, withoutInvitation } from '@/utils/invitationBinding'
 
 const route = useRoute()
 const router = useRouter()
@@ -135,7 +147,7 @@ const success = ref('')
 const inviterLoading = ref(false)
 const inviterInfo = ref(null)
 const inviteError = ref('')
-const invitationEnabled = ref(true)
+const invitationEnabled = ref(false)
 const invitationModeLoaded = ref(false)
 const invitationModeError = ref('')
 const agreed = ref(false)
@@ -150,12 +162,12 @@ const registerForm = reactive({ phone: '', username: '', password: '', smsCode: 
 const captcha = reactive({ id: '', code: '', image: '' })
 const needsCaptcha = computed(() => isRegister.value || loginType.value === 'password')
 const smsButtonText = computed(() => smsCooldown.value > 0 ? `${smsCooldown.value}s 后重发` : '获取验证码')
-import { pendingInvitation } from '@/utils/invitationBinding'
 
-const inviteCodeFromUrl = computed(() => {
-  const value = route.query.inviteCode || route.query.code
-  return typeof value === 'string' ? value.trim().toUpperCase() : pendingInvitation()
-})
+const conflict = ref(null)
+const options = ref([])
+const checking = ref(false)
+const inviteCodeFromUrl = ref('')
+let previewSequence = 0
 const inviteCodeLocked = computed(() => invitationEnabled.value && !!inviteCodeFromUrl.value)
 const normalizedInviteCode = computed(() => String(registerForm.inviteCode || '').trim().toUpperCase())
 const hasInviteCode = computed(() => invitationEnabled.value && !!normalizedInviteCode.value)
@@ -288,7 +300,6 @@ const validate = () => {
     if (!/^\d{6}$/.test(registerForm.smsCode)) return '请输入6位短信验证码'
     if (!captcha.id || !/^[A-Za-z0-9]{4}$/.test(captcha.code)) return '请输入4位图形验证码'
     if (!agreed.value) return '请阅读并同意用户服务协议和隐私政策'
-    if (hasInviteCode.value && !inviterInfo.value) return inviteError.value || '请先确认邀请人信息'
     return ''
   }
   if (loginType.value === 'sms') {
@@ -305,8 +316,18 @@ const validate = () => {
 const destination = () => safeShopRedirect(route.query.redirect, '/profile')
 
 const submit = async () => {
-  if (isRegister.value && !invitationModeLoaded.value) return
+  if (loading.value || conflict.value || (isRegister.value && !invitationModeLoaded.value)) return
   if (isRegister.value && hasInviteCode.value && !inviterInfo.value) await loadInviter()
+  const current = invitationState()
+  if (isRegister.value && hasInviteCode.value && !inviterInfo.value) {
+    error.value = inviteError.value || '请先确认邀请人信息'
+    return
+  }
+  if (current?.candidate || (inviteCodeLocked.value && current?.code !== inviteCodeFromUrl.value)) {
+    await syncInvite()
+    error.value = '邀请已过期或已变化，请重新核对。'
+    return
+  }
   error.value = validate()
   success.value = ''
   if (error.value) return
@@ -350,26 +371,64 @@ watch(() => route.name, () => {
   success.value = ''
   refreshCaptcha()
 })
-watch(inviteCodeFromUrl, async (inviteCode) => {
-  if (!invitationEnabled.value) return
-  registerForm.inviteCode = inviteCode
+async function syncInvite() {
+  const seq = ++previewSequence
+  const state = invitationState()
+  conflict.value = state?.candidate ? state : null
+  options.value = []
+  checking.value = false
+  inviteCodeFromUrl.value = ''
+  registerForm.inviteCode = ''
   handleInviteCodeInput()
-  if (inviteCode) await loadInviter()
-}, { immediate: true })
+  if (!invitationModeLoaded.value) return
+  if (!invitationEnabled.value) {
+    clearInvitation()
+    conflict.value = null
+    return
+  }
+  if (!conflict.value) {
+    // Do not turn a malformed registration link into a silent no-invitation registration.
+    const supplied = route.query.inviteCode || route.query.code
+    const raw = typeof supplied === 'string' ? supplied.trim().toUpperCase() : ''
+    inviteCodeFromUrl.value = isRegister.value && raw && !/^[A-Z0-9]{8}$/.test(raw) ? raw : state?.code || ''
+    registerForm.inviteCode = inviteCodeFromUrl.value
+    if (isRegister.value && registerForm.inviteCode) await loadInviter()
+    return
+  }
+  checking.value = true
+  options.value = [state.code, state.candidate].map(code => ({ code, name: '' }))
+  await Promise.all(options.value.map(async option => {
+    try {
+      const { data } = await getInviterPreview(option.code)
+      if (seq === previewSequence && data?.valid === true) option.name = data.nickname?.trim() || '商城会员'
+    } catch (_) { /* Keep retry and opt-out available. */ }
+  }))
+  if (seq === previewSequence) checking.value = false
+}
+
+async function resolveInvite(choice) {
+  const resolved = chooseInvitation(conflict.value, choice)
+  error.value = resolved ? '' : '邀请已过期或已变化，请重新核对。'
+  // Drop both link parameters so switching login tabs cannot resurrect a rejected invitation.
+  const query = { ...route.query }
+  delete query.inviteCode
+  delete query.code
+  if (query.redirect) query.redirect = withoutInvitation(destination())
+  if (route.query.inviteCode || route.query.code || query.redirect !== route.query.redirect) await router.replace({ query })
+  else await syncInvite()
+}
+watch(() => route.fullPath, syncInvite)
 const loadInvitationMode = async () => {
   invitationModeLoaded.value = false
   invitationModeError.value = ''
+  await syncInvite()
   try {
     const res = await getBusinessConfig()
-    invitationEnabled.value = Number(res.data?.invitationEnabled) === 1
-    if (!invitationEnabled.value) {
-      sessionStorage.removeItem('shop_pending_invitation_v3')
-      registerForm.inviteCode = ''
-      inviteRequestSequence += 1
-      inviterInfo.value = null
-      inviteError.value = ''
-    }
+    const mode = res.data?.invitationEnabled
+    if (![0, 1, '0', '1'].includes(mode)) throw new Error('邀请开关未确认')
+    invitationEnabled.value = Number(mode) === 1
     invitationModeLoaded.value = true
+    await syncInvite()
   } catch (e) {
     invitationModeError.value = '商城注册规则暂时无法确认，请重试后再注册。'
   }
@@ -382,6 +441,10 @@ onBeforeUnmount(() => window.clearInterval(cooldownTimer))
 </script>
 
 <style scoped>
+.invite-choices button{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--surface);color:var(--brand-primary);font:inherit;overflow-wrap:anywhere}
+.invite-choices button:disabled{color:#667085}
+.invite-choices small{display:block}
+.invite-choices>div{flex-wrap:wrap}
 .public-auth-page{min-height:100dvh;display:grid;place-items:center;grid-template-columns:minmax(0,1fr);padding:28px 16px;background:var(--shop-page-bg)}
 .public-auth-card{width:min(450px,100%);padding:30px;background:var(--surface);border:1px solid var(--line);border-radius:var(--shop-card-radius);box-shadow:var(--shop-card-shadow)}
 .auth-heading{display:flex;align-items:center;gap:14px;margin-bottom:22px}.auth-heading img{width:54px;height:54px;object-fit:contain;border-radius:14px}.auth-heading h1{margin:0;color:#17202e;font-size:23px}.auth-heading p{margin:6px 0 0;color:#7b8493;font-size:13px}

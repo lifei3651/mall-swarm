@@ -41,6 +41,7 @@ import com.macro.mall.distribution.security.ShopSessionCookieService;
 import com.macro.mall.distribution.vo.ShopAuthVO;
 import com.macro.mall.distribution.vo.ShopAccountIdentityVO;
 import com.macro.mall.distribution.vo.ShopHomeVO;
+import com.macro.mall.distribution.vo.ReturnAddressCheckVO;
 import com.macro.mall.distribution.vo.ShopOrderVO;
 import com.macro.mall.distribution.util.ShopPublicViewSanitizer;
 import com.macro.mall.distribution.vo.ShopOrderStatusSummaryVO;
@@ -1308,6 +1309,12 @@ public class ShopController {
                                                                      @RequestParam(defaultValue = "10") Integer pageSize) {
         PageHelper.startPage(pageNum, pageSize);
         return CommonResult.success(CommonPage.restPage(afterSaleService.listAdmin(keyword, status)));
+    }
+
+    @Operation(summary = "审核前核对退货地址")
+    @GetMapping("/admin/after-sales/{id}/return-address-check")
+    public CommonResult<ReturnAddressCheckVO> checkReturnAddress(@PathVariable Long id) {
+        return CommonResult.success(afterSaleService.checkReturnAddress(id));
     }
 
     @Operation(summary = "后台审核售后")

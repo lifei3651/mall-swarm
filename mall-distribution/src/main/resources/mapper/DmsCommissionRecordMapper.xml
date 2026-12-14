@@ -47,6 +47,17 @@
         FOR UPDATE
     </select>
 
+    <select id="selectSettlementOrdersScoped" resultType="com.macro.mall.distribution.dto.SettlementOrder">
+        SELECT o.id, COALESCE(o.tenant_id, 1) AS tenantId, o.status,
+               o.create_time AS createTime, o.receive_time AS receiveTime,
+               EXISTS (SELECT 1 FROM dms_shop_after_sale s
+                       WHERE s.order_id = o.id AND s.status NOT IN (1, 2, 3)) AS openAfterSale
+        FROM dms_shop_order o
+        WHERE COALESCE(o.tenant_id, 1) = #{tenantId}
+          AND o.id IN
+        <foreach collection="orderIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
     <select id="selectByQueryScoped" resultMap="BaseResultMap">
         SELECT <include refid="Base_Column_List"/>
         FROM dms_commission_record

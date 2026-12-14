@@ -503,6 +503,10 @@ export function listShopAfterSales(params) {
   })
 }
 
+export function checkShopReturnAddress(id) {
+  return request({ url: '/shop/admin/after-sales/' + encodeURIComponent(id) + '/return-address-check', method: 'get' })
+}
+
 export function auditShopAfterSale(id, data) {
   return request({
     url: `/shop/admin/after-sales/${id}/audit`,

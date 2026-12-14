@@ -57,6 +57,7 @@
             <el-image class="cover" :src="row.coverUrl" fit="cover"><template #error><div class="cover-fallback">图</div></template></el-image>
             <div class="product-meta">
               <div class="name">{{ row.productName }}</div>
+              <el-tag v-if="String(row.id) === returnProduct" size="small">请在编辑商品中配置售后退货地址</el-tag>
               <div class="sub product-number">商品编号：{{ row.productNo || '未设置' }}</div>
               <div class="sub">{{ row.subtitle || '未填写商品卖点' }}</div>
             </div>
@@ -444,8 +445,10 @@ const batchLoading = ref(false)
 const tableData = ref([])
 const selectedRows = ref([])
 const dialogVisible = ref(false)
-const stockStatusFromUrl = new URLSearchParams(window.location.search).get('stockStatus')
-const query = ref({ keyword: '', categoryName: '', status: store.userInfo?.merchantId ? null : 1, stockStatus: ['NORMAL', 'LOW', 'OUT'].includes(stockStatusFromUrl) ? stockStatusFromUrl : null })
+const searchParams = new URLSearchParams(window.location.search)
+const stockStatusFromUrl = searchParams.get('stockStatus')
+const returnProduct = /^[1-9][0-9]{0,18}$/.test(searchParams.get('returnProduct')) ? searchParams.get('returnProduct') : ''
+const query = ref({ keyword: returnProduct ? searchParams.get('keyword') || '' : '', categoryName: '', status: returnProduct || store.userInfo?.merchantId ? null : 1, stockStatus: ['NORMAL', 'LOW', 'OUT'].includes(stockStatusFromUrl) ? stockStatusFromUrl : null })
 const pagination = ref({ page: 1, size: 10, total: 0 })
 const searchFeedback = ref('')
 const tableEmptyText = ref('暂无商品')

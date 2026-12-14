@@ -2,6 +2,7 @@ package com.macro.mall.distribution.dao;
 
 import com.macro.mall.common.tenant.TenantContext;
 import com.macro.mall.distribution.dto.CommissionQueryDTO;
+import com.macro.mall.distribution.dto.SettlementOrder;
 import com.macro.mall.distribution.entity.DmsCommissionRecord;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -15,6 +16,9 @@ import java.util.List;
  */
 @Mapper
 public interface DmsCommissionRecordDao {
+
+    List<SettlementOrder> selectSettlementOrdersScoped(@Param("tenantId") Long tenantId,
+                                                        @Param("orderIds") List<Long> orderIds);
 
     List<DmsCommissionRecord> selectByQueryScoped(@Param("tenantId") Long tenantId,
                                                    @Param("query") CommissionQueryDTO query);

@@ -50,6 +50,10 @@
           <p>关闭后停止新建、发行、领券及新订单用券；已发券和历史用券订单保留查询，支付核销、取消与退款逆流程仍照原订单规则处理。重新开启不会延长旧券有效期。</p>
         </section>
       </el-form>
+      <section v-if="changes.length" class="impact-preview" aria-live="polite">
+        <h3>保存后会影响什么</h3>
+        <p v-for="text in businessModeImpacts(changes, form)" :key="text">{{ text }}</p>
+      </section>
       <template #footer><div class="footer"><span>{{ changes.length ? `有 ${changes.length} 项未保存` : '暂无未保存的修改' }}</span><div><el-button :disabled="!changes.length || saving" @click="reset">撤销修改</el-button><el-button type="primary" :disabled="!form.id || !changes.length || loading" :loading="saving" @click="save">保存设置</el-button></div></div></template>
     </el-card>
   </div>
@@ -61,7 +65,7 @@ import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getTenantBusinessModes, saveTenantBusinessModes } from '@/api/tenant'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
-import { businessModeChanges } from '@/utils/businessModeChanges'
+import { businessModeChanges, businessModeImpacts } from '@/utils/businessModeChanges'
 import { useAppStore } from '@/store'
 const store=useAppStore()
 const route=useRoute()
@@ -98,7 +102,7 @@ const save = async () => {
   try {
     try {
       await ElMessageBox.confirm(
-        summary.map(item => `${item.title}：${item.before} → ${item.after}`).join('\n') + '\n\n可能影响新邀请关系、新余额交易、新商户业务、会员资格、商品可购买范围、优惠券领取使用及奖金处理。旧订单和历史资金仍需按原流程处理，请核对后保存。',
+        summary.map(item => `${item.title}：${item.before} → ${item.after}`).join('\n') + '\n\n' + businessModeImpacts(summary, payload).join('\n'),
         '确认业务规则变更', { type:'warning', confirmButtonText:'确认并保存', cancelButtonText:'返回修改', customClass:'settings-impact-confirm' },
       )
     } catch { return }
@@ -121,5 +125,9 @@ onMounted(async () => { await load(); await scrollToSection() })
 <style scoped>
 .toggle-row :deep(.el-form-item__content){justify-content:flex-end;gap:12px}.toggle-state{color:var(--admin-muted);font-size:13px}
 @media(max-width:1200px){:deep(.el-form-item:not(.toggle-row)){flex-direction:column;align-items:stretch}:deep(.el-form-item:not(.toggle-row)>.el-form-item__label){width:auto!important;justify-content:flex-start}:deep(.el-form-item:not(.toggle-row)>.el-form-item__content){margin-left:0!important}}
+.impact-preview{padding:16px;background:var(--el-color-primary-light-9);border-radius:10px}
+.impact-preview h3{margin-bottom:8px}
+.impact-preview p{margin:4px 0}
+:global(.settings-impact-confirm .el-message-box__message){max-height:52vh;overflow:auto;overflow-wrap:anywhere}
 .heading{margin-bottom:24px}.heading h2{margin:0 0 10px;font-size:22px}.heading p,section p{color:var(--admin-muted);font-size:13px;line-height:1.8}.el-alert{margin-bottom:24px}section{padding:8px 0 24px}section+section{border-top:1px solid var(--admin-border);padding-top:24px}section h3{font-size:16px;margin:0 0 20px;font-weight:600}.mode-options{display:flex;flex-wrap:wrap}.footer{display:flex;align-items:center;justify-content:space-between;gap:16px}.footer>span{font-size:13px;color:var(--admin-muted)}.footer>div{display:flex;gap:10px}.footer .el-button+.el-button{margin-left:0}:deep(.el-card){border:0}:deep(.el-card__body){padding:0}:deep(.el-card__footer){padding:20px 0}:deep(.el-form-item__label){font-weight:500}:deep(.el-radio-group){display:flex;flex-wrap:wrap;row-gap:8px}:deep(.el-radio-button__inner){white-space:normal;line-height:1.5}:global(.settings-impact-confirm .el-message-box__message p){white-space:pre-line;line-height:1.8}@media(max-width:540px){.footer{align-items:flex-start;flex-direction:column}}
 </style>

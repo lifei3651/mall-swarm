@@ -10,7 +10,7 @@
       <el-card class="stat-card">
         <div class="stat-title">全部待结算记录</div>
         <div class="stat-value primary">{{ stats.unsettledCount }}</div>
-        <div class="stat-desc">到确认收货 T+7 后逐笔自动结算</div>
+        <div class="stat-desc">逐笔核对订单和售后状态</div>
       </el-card>
     </div>
 
@@ -18,8 +18,8 @@
       class="toolbar"
       type="success"
       :closable="false"
-      title="奖金按订单确认收货 T+7 自动结算"
-      description="订单确认收货满7天且没有待处理售后时，系统自动把待结算奖金转入会员余额；不是按月结算。下方月结批次仅保留历史审计，不再允许新建或执行。"
+      title="收货后按订单逐笔自动结算"
+      description="最早时间取收货时间、售后截止时间与适用的佣金保护期结束时间中最晚的一项。有售后时还需等处理结束，实际到账以余额流水为准。历史月结批次仅供查询。"
     />
 
     <el-card class="batch-card">
@@ -44,6 +44,12 @@
     >
       <el-table-column prop="recordNo" label="记录编号" width="180" />
       <el-table-column prop="orderNo" label="订单编号" width="180" />
+      <el-table-column label="最早满足时间条件 / 等待原因" min-width="240">
+        <template #default="{ row }">
+          <div v-if="row.earliestSettlementAt">{{ formatDateTime(row.earliestSettlementAt) }}</div>
+          <span class="stat-desc">{{ row.settlementHint || '结算条件待核对' }}</span>
+        </template>
+      </el-table-column>
       <el-table-column prop="agentName" label="获奖会员" width="110" />
       <el-table-column prop="orderAmount" label="订单金额" width="100">
         <template #default="{ row }">
@@ -86,7 +92,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { getCommissionRecords, listSettlementBatches } from '@/api/commission'
-import { formatDateTimeCell } from '@/utils/dateTime'
+import { formatDateTime, formatDateTimeCell } from '@/utils/dateTime'
 import { customerBonusName } from '@/utils/customerBonus'
 
 const loading = ref(false)

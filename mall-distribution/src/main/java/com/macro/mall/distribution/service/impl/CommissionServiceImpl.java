@@ -14,6 +14,9 @@ import com.macro.mall.distribution.dto.AssetChangeDTO;
 import com.macro.mall.distribution.dto.CommissionQueryDTO;
 import com.macro.mall.distribution.entity.*;
 import com.macro.mall.common.exception.Asserts;
+import com.macro.mall.common.tenant.TenantContext;
+import com.macro.mall.common.exception.ApiException;
+import com.macro.mall.distribution.dto.SettlementOrder;
 import com.macro.mall.distribution.enums.CommissionStatusEnum;
 import com.macro.mall.distribution.service.AgentAccountService;
 import com.macro.mall.distribution.service.CommissionService;
@@ -33,6 +36,8 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 
 import static com.macro.mall.distribution.service.impl.NewRetailBonusPolicy.DIRECTOR_SHARE;
@@ -399,7 +404,27 @@ public class CommissionServiceImpl implements CommissionService {
      * 转换为VO列表
      */
     private List<CommissionRecordVO> convertToVOList(List<DmsCommissionRecord> records) {
-        List<CommissionRecordVO> voList = new ArrayList<>();
+        List<CommissionRecordVO> voList;
+        if (records instanceof com.github.pagehelper.Page<?> page) {
+            var result = new com.github.pagehelper.Page<CommissionRecordVO>(page.getPageNum(), page.getPageSize());
+            result.setTotal(page.getTotal());
+            voList = result;
+        } else {
+            voList = new ArrayList<>();
+        }
+        Long tenantId = TenantContext.getTenantId();
+        List<Long> pendingOrders = records.stream()
+                .filter(row -> CommissionStatusEnum.PENDING.getValue().equals(row.getStatus()))
+                .map(DmsCommissionRecord::getOrderId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, SettlementOrder> orders = new HashMap<>();
+        Map<Long, Integer> delays = new HashMap<>();
+        ShopAfterSaleWindowPolicy.Window window = null;
+        if (!pendingOrders.isEmpty()) {
+            for (SettlementOrder order : recordDao.selectSettlementOrdersScoped(tenantId, pendingOrders)) {
+                orders.put(order.getId(), order);
+            }
+            window = afterSaleWindowPolicy.resolve(tenantId);
+        }
         for (DmsCommissionRecord record : records) {
             CommissionRecordVO vo = new CommissionRecordVO();
             BeanUtils.copyProperties(record, vo);
@@ -415,9 +440,56 @@ public class CommissionServiceImpl implements CommissionService {
             CommissionStatusEnum statusEnum = CommissionStatusEnum.getByValue(record.getStatus());
             vo.setStatusName(statusEnum != null ? statusEnum.getName() : "未知");
 
+            if (CommissionStatusEnum.PENDING.getValue().equals(record.getStatus())) {
+                vo.setSettlementHint(settlementHint(record, vo, orders.get(record.getOrderId()), window, delays));
+            }
             voList.add(vo);
         }
         return voList;
+    }
+
+    // 列表只读。实际结算仍由 eligibleForSettlement 在事务中核对。
+    private String settlementHint(DmsCommissionRecord record, CommissionRecordVO vo, SettlementOrder order,
+                                  ShopAfterSaleWindowPolicy.Window window, Map<Long, Integer> delays) {
+        if (order == null || !Objects.equals(order.getTenantId(), record.getTenantId())) return "订单信息待核对";
+        if (Integer.valueOf(4).equals(order.getStatus())) return "订单已关闭，请核对冲销记录";
+        List<String> waits = new ArrayList<>();
+        if (order.isOpenAfterSale()) waits.add("售后处理中");
+        if (!Integer.valueOf(3).equals(order.getStatus()) || order.getReceiveTime() == null) {
+            waits.add(switch (order.getStatus() == null ? -1 : order.getStatus()) {
+                case 0 -> "等待付款";
+                case 1 -> "等待发货和收货";
+                case 2 -> "等待确认收货";
+                default -> "收货信息待核对";
+            });
+            return String.join("、", waits);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime earliest = order.getReceiveTime();
+        LocalDateTime deadline = afterSaleWindowPolicy.deadline(order, window);
+        if (deadline != null && deadline.isAfter(earliest)) earliest = deadline;
+        if (deadline != null && now.isBefore(deadline)) waits.add("售后期未结束");
+        if (isDirectReferral(record)) {
+            Long id = record.getRuleVersionId();
+            int days = id == null ? -1 : delays.computeIfAbsent(id, key -> {
+                try {
+                    var config = directReferralConfigService.readSnapshot(record.getTenantId(),
+                            ruleVersionDao.selectById(record.getTenantId(), key));
+                    return Boolean.TRUE.equals(config.enabled()) ? config.settlementDelayDays() : -1;
+                } catch (ApiException invalid) {
+                    return -1;
+                }
+            });
+            if (days < 0) {
+                waits.add("支付时佣金规则待核对");
+                return String.join("、", waits);
+            }
+            LocalDateTime protection = order.getReceiveTime().plusDays(days);
+            if (protection.isAfter(earliest)) earliest = protection;
+            if (now.isBefore(protection)) waits.add("收货后" + days + "天保护期未结束");
+        }
+        vo.setEarliestSettlementAt(earliest);
+        return waits.isEmpty() ? "时间条件已满足，等待系统核对结算" : String.join("、", waits);
     }
 
     /**

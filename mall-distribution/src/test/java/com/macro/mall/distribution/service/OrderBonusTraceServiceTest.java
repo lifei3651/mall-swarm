@@ -5,6 +5,9 @@ import com.macro.mall.distribution.dao.DmsBonusCalculationTaskDao;
 import com.macro.mall.distribution.dao.DmsCommissionRuleVersionDao;
 import com.macro.mall.distribution.dao.DmsMemberAssetFlowDao;
 import com.macro.mall.distribution.dao.DmsOrderRelationSnapshotDao;
+import com.macro.mall.distribution.dao.DmsShopOrderItemDao;
+import com.macro.mall.distribution.entity.DmsShopOrderItem;
+import com.macro.mall.distribution.bonus.DirectReferralRuleConfig;
 import com.macro.mall.distribution.dao.DmsShopMemberDao;
 import com.macro.mall.distribution.entity.DmsBonusCalculationSnapshot;
 import com.macro.mall.distribution.entity.DmsCommissionClawback;
@@ -40,6 +43,8 @@ class OrderBonusTraceServiceTest {
     @Mock private DmsCommissionRuleVersionDao ruleVersionDao;
     @Mock private DmsShopMemberDao memberDao;
     @Mock private DmsMemberAssetFlowDao assetFlowDao;
+    @Mock private DmsShopOrderItemDao orderItemDao;
+    @Mock private DirectReferralConfigService directReferralConfigService;
     @InjectMocks private OrderBonusTraceService traceService;
 
     @Test
@@ -229,6 +234,49 @@ class OrderBonusTraceServiceTest {
         assertEquals(new BigDecimal("5.00"), trace.getCalculatedAmount());
         assertEquals(new BigDecimal("2.50"), trace.getPendingAmount());
         assertEquals(new BigDecimal("2.50"), trace.getCurrentNetAmount());
+    }
+
+    @Test
+    void explainsOnlyConditionsSupportedByPaymentTimeEvidence() {
+        var order = order(51L, LocalDateTime.now(), 1);
+        order.setTenantId(1L);
+        order.setUserId(31L);
+        var version = new DmsCommissionRuleVersion();
+        version.setTenantId(1L);
+        version.setId(21L);
+        version.setVersionNo("DIRECT_REFERRAL_V1");
+        when(ruleVersionDao.selectById(1L, 21L)).thenReturn(version);
+        var anchor = new DmsOrderRelationSnapshot();
+        anchor.setRelationLevel(0);
+        anchor.setOrderId(51L);
+        anchor.setOrderUserId(31L);
+        anchor.setTenantId(1L);
+        anchor.setRuleVersionId(21L);
+        anchor.setFirstPaidOrderEligible(0);
+        when(relationSnapshotDao.selectByOrderId(51L)).thenReturn(List.of(anchor));
+        when(directReferralConfigService.readSnapshot(1L, version)).thenReturn(
+                new DirectReferralRuleConfig(true, new BigDecimal("0.1"), "FIRST_PAID_ORDER", 14));
+        java.util.function.Supplier<String> reason = () -> traceService.build(order, List.of(), List.of(), List.of(), List.of()).getExplanation();
+        assertTrue(reason.get().contains("不满足首单"));
+        anchor.setFirstPaidOrderEligible(1);
+        assertTrue(reason.get().contains("可能未绑定"));
+        var target = new DmsOrderRelationSnapshot();
+        org.springframework.beans.BeanUtils.copyProperties(anchor, target);
+        target.setRelationLevel(1);
+        target.setTargetPromotionEligible(0);
+        target.setTargetUserId(52L);
+        target.setTargetAgentId(32L);
+        when(relationSnapshotDao.selectByOrderId(51L)).thenReturn(List.of(anchor, target));
+        assertTrue(reason.get().contains("未取得推广资格"));
+        var line = new DmsShopOrderItem();
+        line.setTotalAmount(new BigDecimal("0.01"));
+        line.setTeamBonusMode("NONE");
+        when(orderItemDao.selectByOrderId(51L)).thenReturn(List.of(line));
+        assertTrue(reason.get().contains("不参与标准计奖"));
+        target.setTargetPromotionEligible(1);
+        line.setTeamBonusMode("INHERIT");
+        assertTrue(reason.get().contains("四舍五入"));
+        org.mockito.Mockito.verify(directReferralConfigService, org.mockito.Mockito.never()).current();
     }
 
     private DmsShopOrder order(Long id, LocalDateTime payTime, Integer status) {

@@ -63,7 +63,7 @@ router.onError((error, to) => {
 
 // 路由守卫只检查非敏感会话提示；真正身份始终由 HttpOnly Cookie 和服务端确认。
 router.beforeEach(async (to, from, next) => {
-  captureInvitation(to.query)
+  captureInvitation(to.query, sessionStorage, Date.now(), hasShopSession())
   const authenticated = !to.meta.requiresAuth
     || hasShopSession()
     || await restoreShopSession('public')

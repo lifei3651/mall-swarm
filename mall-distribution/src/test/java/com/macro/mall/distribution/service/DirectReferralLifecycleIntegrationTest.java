@@ -39,6 +39,10 @@ class DirectReferralLifecycleIntegrationTest {
     @Autowired private MemberAssetService assets;
     @Autowired private ShopAfterSaleService afterSales;
     @Autowired private CommissionService commissions;
+    @Autowired private DistributionAuditService distributionAudit;
+    @Autowired private OrderShipmentService shipments;
+    @Autowired private DmsShopOrderDao orderDao;
+    @Autowired private DmsShopAfterSaleItemDao saleItems;
     @Autowired private ShopCouponService coupons;
     @Autowired private MerchantService merchants;
     @Autowired private DirectReferralConfigService config;
@@ -82,6 +86,13 @@ class DirectReferralLifecycleIntegrationTest {
         assertEquals(1L, record.getAgentId());
         assertEquals(versionId, record.getRuleVersionId());
         assertEquals(0, record.getStatus());
+        var query = new CommissionQueryDTO();
+        query.setOrderNo(record.getOrderNo());
+        query.setStatus(0);
+        var preview = commissions.getCommissionRecords(query).get(0);
+        assertTrue(preview.getSettlementHint().contains("等待发货"));
+        assertNull(preview.getEarliestSettlementAt());
+        assertTrue(records.selectSettlementOrdersScoped(2L, List.of(record.getOrderId())).isEmpty());
         money("299.00", record.getOrderAmount()); money("29.90", record.getCommissionAmount());
         var anchor = snapshots.selectByOrderId(order.getOrder().getId()).stream()
                 .filter(row -> Integer.valueOf(0).equals(row.getRelationLevel())).findFirst().orElseThrow();
@@ -97,6 +108,13 @@ class DirectReferralLifecycleIntegrationTest {
         assertEquals(1, records.selectByOrderId(order.getOrder().getId()).size());
         money("29.90", onlyCommission(order).getCommissionAmount());
         assertEquals(versionId, onlyCommission(order).getRuleVersionId());
+        LocalDateTime received = LocalDateTime.now().withNano(0);
+        db.update("UPDATE dms_shop_order SET status=3,receive_time=? WHERE id=?", received, record.getOrderId());
+        session.clearCache();
+        var receivedPreview = commissions.getCommissionRecords(query).get(0);
+        assertEquals(received.plusDays(7), receivedPreview.getEarliestSettlementAt());
+        assertTrue(receivedPreview.getSettlementHint().contains("保护期"));
+        assertEquals(0, onlyCommission(order).getStatus());
     }
 
     @Test
@@ -107,6 +125,8 @@ class DirectReferralLifecycleIntegrationTest {
         assertTrue(records.selectByOrderId(order.getOrder().getId()).isEmpty());
         assertEquals(1, snapshots.selectByOrderId(order.getOrder().getId()).size());
         db.update("UPDATE dms_agent SET status=1 WHERE id=1"); session.clearCache();
+        var trace = distributionAudit.getOrderFinanceDetail(order.getOrder().getId()).getBonusTrace();
+        assertTrue(trace.getExplanation().contains("未记录具备推广资格"), trace.getExplanation());
         commissions.calculateAndRecordCommission(1L, order.getOrder().getId(), order.getOrder().getOrderNo(),
                 new BigDecimal("299"), buyer.getUserId(), buyer.getNickname());
         assertTrue(records.selectByOrderId(order.getOrder().getId()).isEmpty());
@@ -160,8 +180,45 @@ class DirectReferralLifecycleIntegrationTest {
         assertEquals(marker, firstPayments.selectFirstOrderForUpdate(1L, buyer.getUserId()));
         ShopOrderVO next = paid(buyer, null, item(1L, 1L));
         assertTrue(records.selectByOrderId(next.getOrder().getId()).isEmpty());
+        assertTrue(distributionAudit.getOrderFinanceDetail(next.getOrder().getId()).getBonusTrace()
+                .getExplanation().contains("不满足首单"));
         assertTrue(snapshots.selectByOrderId(next.getOrder().getId()).stream()
                 .allMatch(row -> Integer.valueOf(0).equals(row.getFirstPaidOrderEligible())));
+    }
+
+    @Test
+    void twoPaidItemsRefundOnlyAAndShipRemainingCentWithoutClosingWholeOrder() {
+        activate("ALL_ORDERS", "0.10");
+        db.update("UPDATE dms_shop_sku SET sale_price=89.00,cost_amount=10.00 WHERE id=1");
+        db.update("UPDATE dms_shop_sku SET sale_price=0.01,cost_amount=0.00 WHERE id=3");
+        session.clearCache();
+        var paid = paid(buyer, null, item(1L, 1L), item(2L, 3L));
+        Long id = paid.getOrder().getId();
+        money("89.01", paid.getOrder().getPayAmount());
+        var a = paid.getItems().stream().filter(line -> line.getProductId().equals(1L)).findFirst().orElseThrow();
+        var b = paid.getItems().stream().filter(line -> line.getProductId().equals(2L)).findFirst().orElseThrow();
+        money("0.01", b.getTotalAmount());
+        var line = new ShopAfterSaleItemDTO();
+        line.setOrderItemId(a.getId()); line.setQuantity(1);
+        var apply = new ShopAfterSaleApplyDTO();
+        apply.setOrderId(id); apply.setApplyType(4); apply.setReason("取消未发货订单，仅第一件");
+        apply.setItems(List.of(line));
+        var sale = afterSales.apply(buyer, apply);
+        money("89.00", sale.getRefundAmount());
+        var approve = new ShopAfterSaleAuditDTO(); approve.setStatus(1);
+        assertEquals(1, afterSales.audit(sale.getId(), approve).getStatus());
+        assertEquals(List.of(a.getId()), saleItems.selectByAfterSaleId(sale.getId()).stream()
+                .map(DmsShopAfterSaleItem::getOrderItemId).toList());
+        assertEquals(1, orderDao.selectById(id).getStatus());
+        var detail = distributionAudit.getOrderFinanceDetail(id);
+        money("89.01", detail.getFinance().getPayAmount());
+        money("89.00", detail.getFinance().getRefundAmount());
+        money("0.01", detail.getFinance().getNetPayAmount());
+        assertEquals("REFUND_ADJUSTED", detail.getBonusTrace().getStatus());
+        var ship = new ShopOrderShipDTO();
+        ship.setDeliveryCompany("圆通速递"); ship.setDeliveryNo("YT1234567890"); ship.setShipmentQuantity(1);
+        assertTrue(shipments.shipOrder(id, ship));
+        assertEquals(2, orderDao.selectById(id).getStatus());
     }
 
     @Test
@@ -171,6 +228,8 @@ class DirectReferralLifecycleIntegrationTest {
         ShopOrderVO order = paid(buyer, null, item(1L, 1L));
         assertTrue(records.selectByOrderId(order.getOrder().getId()).isEmpty());
         assertNull(agents.selectByUserId(buyer.getUserId()));
+        assertTrue(distributionAudit.getOrderFinanceDetail(order.getOrder().getId()).getBonusTrace()
+                .getExplanation().contains("不参与标准计奖"));
     }
 
     @Test

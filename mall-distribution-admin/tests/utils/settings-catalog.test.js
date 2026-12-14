@@ -16,7 +16,7 @@ import {
   settingsAwareMenuPath,
   withoutSettingsEditors,
 } from '../../src/utils/settingsCatalog'
-import { businessModeChanges } from '../../src/utils/businessModeChanges'
+import { businessModeChanges, businessModeImpacts } from '../../src/utils/businessModeChanges'
 const account = (permissions, merchantId) => ({ userInfo: { merchantId }, hasPermission: (permission) => permissions.includes('*') || permissions.includes(permission) })
 describe('集中设置入口权限与搜索', () => {
 
@@ -117,4 +117,16 @@ describe('业务模式影响摘要', () => {
       { key:'couponEnabled', title:'优惠券模块', before:'开启', after:'关闭' },
     ])
   })
+})
+
+it('影响范围仅列出实际改动，并区分关闭与恢复', () => {
+  const effects = (before, next) => businessModeImpacts(businessModeChanges(before, next), next).join(' ')
+  const cash = effects({balanceTransactionsEnabled:1,couponEnabled:1},{balanceTransactionsEnabled:0,couponEnabled:1})
+  expect(cash).toContain('待付款订单')
+  expect(cash).toContain('原路退款')
+  expect(cash).not.toContain('用券')
+  expect(effects({couponEnabled:0},{couponEnabled:1})).toContain('有效期不会延长')
+  expect(effects({multiMerchantEnabled:1},{multiMerchantEnabled:0})).toContain('原订单仍可支付')
+  expect(effects({invitationEnabled:0,defaultInviterEnabled:1},{invitationEnabled:1,defaultInviterEnabled:1})).toContain('有效分享优先')
+  expect(effects({couponEnabled:1},{couponEnabled:'1'})).toBe('')
 })

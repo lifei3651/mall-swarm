@@ -164,7 +164,17 @@ class FlashSaleFoundationTest {
     }
 
     @Test
-    void cancellingPaidPendingShipmentRestoresFlashStockExactlyOnce() {
+    void closingFlashSaleDoesNotAuthorizeAnUnknownPaymentChannel() {
+        prepareClosedFlashSale("SIMULATION");
+        var error = assertThrows(com.macro.mall.common.exception.ApiException.class,
+                () -> shopAfterSaleService.cancelPendingShipment(990010L, 1L, "测试财务"));
+        assertTrue(error.getMessage().contains("历史支付渠道未确认"));
+        assertTrue(afterSaleDao.selectByOrderId(990010L).isEmpty());
+        assertEquals(1, activityDao.selectById(990010L).getAvailableStock());
+        assertEquals(0, reservationDao.selectByOrderId(990010L).getReleasedQuantity());
+    }
+
+    private void prepareClosedFlashSale(String payType) {
         jdbcTemplate.update("""
                 INSERT INTO dms_shop_member
                 (id,user_id,phone,login_account,password_hash,nickname,status)
@@ -176,8 +186,8 @@ class FlashSaleFoundationTest {
                  freight_amount,discount_amount,pay_amount,total_pv,total_cost,business_type,business_source_id,
                  status,pay_type,pay_time)
                 VALUES (990010,'FLASH-CANCEL-ORDER',1,990010,'测试会员','13900009010','湖南省长沙市测试地址',
-                        10,2,0,12,0,5,'FLASH_SALE',990010,1,'SIMULATION',CURRENT_TIMESTAMP)
-                """);
+                        10,2,0,12,0,5,'FLASH_SALE',990010,1,?,CURRENT_TIMESTAMP)
+                """, payType);
         jdbcTemplate.update("""
                 INSERT INTO dms_shop_order_item
                 (id,order_id,order_no,product_id,product_name,price,quantity,total_amount,pv_value,total_pv,cost_amount,total_cost)
@@ -203,7 +213,11 @@ class FlashSaleFoundationTest {
 
         // 模块停止新交易后，旧订单的取消/退款与资格库存回补仍必须完成。
         jdbcTemplate.update("UPDATE dms_tenant SET flash_sale_enabled=0 WHERE id=1");
+    }
 
+    @Test
+    void cancellingPaidPendingShipmentRestoresFlashStockExactlyOnce() {
+        prepareClosedFlashSale("BALANCE");
         shopAfterSaleService.cancelPendingShipment(990010L, 1L, "测试财务");
 
         assertEquals(0, new BigDecimal("12.00").compareTo(

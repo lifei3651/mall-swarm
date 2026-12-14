@@ -367,6 +367,19 @@ class OrderShipmentServiceTest {
     }
 
     @Test
+    void twoLinesRefundedOneOnlyOneMayShip() throws Exception {
+        var order = pendingOrder(11L, "SO10001");
+        order.setPayAmount(new java.math.BigDecimal("89.01"));
+        when(orderDao.selectByOrderNoForUpdate("SO10001")).thenReturn(order);
+        when(orderItemDao.sumQuantityByOrderId(11L)).thenReturn(2);
+        when(afterSaleItemDao.sumApprovedQuantityByOrderId(11L)).thenReturn(1);
+        var rejected = service.importShipments(workbook(new String[]{"SO10001", "顺丰速运", "SF1234567890", "2"}));
+        assertFalse(rejected.isSuccess());
+        assertTrue(rejected.getErrors().get(0).getMessage().contains("剩余 1 件"));
+        verify(shipmentDao, never()).insert(any(DmsShopOrderShipment.class));
+    }
+
+    @Test
     void completedPartialRefundReducesRemainingShippableQuantity() throws Exception {
         DmsShopOrder order = pendingOrder(11L, "SO10001");
         when(orderDao.selectByOrderNoForUpdate("SO10001")).thenReturn(order);

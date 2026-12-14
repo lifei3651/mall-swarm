@@ -124,6 +124,10 @@
         <el-descriptions-item label="冻结产品成本">¥{{ financeDetail.finance?.productCost || 0 }}</el-descriptions-item>
       </el-descriptions>
 
+      <el-alert v-if="financeDetail.bonusTrace?.explanation" style="margin-top: 12px"
+        :title="financeDetail.bonusTrace.statusName" :description="financeDetail.bonusTrace.explanation"
+        :type="['DATA_CONFLICT', 'CALCULATION_FAILED'].includes(financeDetail.bonusTrace.status) ? 'warning' : 'info'"
+        :closable="false" show-icon />
       <el-table :data="financeDetail.bonusFlows || []" style="width: 100%; margin-top: 12px">
         <el-table-column prop="agentMemberAccount" label="获奖登录账号" min-width="165">
           <template #default="{ row }">

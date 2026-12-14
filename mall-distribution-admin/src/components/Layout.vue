@@ -258,7 +258,7 @@ const businessMenus = [
   {
     key: 'finance', title: '奖金与财务', icon: 'Wallet', items: [
       { title: '奖金记录', path: '/commission/records', permission: 'commission:manage' },
-      { title: '待结算奖金（收货后7天）', path: '/commission/settle', permission: 'commission:manage' },
+      { title: '待结算奖金', path: '/commission/settle', permission: 'commission:manage' },
       { title: '会员余额账户', path: '/account/list', permission: 'distribution:manage' },
       { title: '余额流水', path: '/account/flows', permission: 'finance:read' },
       { title: '提现审核', path: '/withdraw/audit', permission: 'finance:manage' },

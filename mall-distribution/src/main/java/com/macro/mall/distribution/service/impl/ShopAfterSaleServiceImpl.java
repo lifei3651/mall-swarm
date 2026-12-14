@@ -19,6 +19,7 @@ import com.macro.mall.distribution.dao.DmsShopSkuDao;
 import com.macro.mall.distribution.dao.DmsMerchantDao;
 import com.macro.mall.distribution.dto.ShopAfterSaleApplyDTO;
 import com.macro.mall.distribution.dto.ShopAfterSaleAuditDTO;
+import com.macro.mall.distribution.vo.ReturnAddressCheckVO;
 import com.macro.mall.distribution.dto.ShopAfterSaleExchangeShipmentDTO;
 import com.macro.mall.distribution.dto.ShopAfterSaleReturnShipmentDTO;
 import com.macro.mall.distribution.dto.ShopAfterSaleItemDTO;
@@ -1105,36 +1106,70 @@ public class ShopAfterSaleServiceImpl implements ShopAfterSaleService {
                 + IdUtil.getSnowflakeNextIdStr().substring(12);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public ReturnAddressCheckVO checkReturnAddress(Long id) {
+        DmsShopAfterSale sale = afterSaleDao.selectById(id);
+        if (sale == null) Asserts.fail("售后单不存在");
+        DmsShopOrder order = orderDao.selectById(sale.getOrderId());
+        if (order == null) Asserts.fail("订单不存在");
+        assertTenantAccess(order.getTenantId());
+        assertMerchantAfterSaleAccess(order);
+        if (!Integer.valueOf(0).equals(sale.getStatus())) Asserts.fail("售后单已审核");
+        if (!Integer.valueOf(2).equals(sale.getApplyType()) && !Integer.valueOf(3).equals(sale.getApplyType())) {
+            return new ReturnAddressCheckVO("NOT_REQUIRED", List.of());
+        }
+        if (sale.getReturnAddress() != null && !sale.getReturnAddress().isBlank()) {
+            return new ReturnAddressCheckVO("SAVED", List.of());
+        }
+        var check = inspectReturnAddress(order, afterSaleItemDao.selectByAfterSaleId(id));
+        if (!check.missing().isEmpty() || (!check.mixed() && check.address() == null)) {
+            return new ReturnAddressCheckVO("MISSING", check.missing());
+        }
+        return new ReturnAddressCheckVO(check.mixed() ? "MIXED" : "READY", List.of());
+    }
+
     private void populateReturnAddress(DmsShopAfterSale afterSale, DmsShopOrder order,
                                        List<DmsShopAfterSaleItem> refundItems) {
         if (afterSale == null || order == null
                 || (!Integer.valueOf(2).equals(afterSale.getApplyType()) && !Integer.valueOf(3).equals(afterSale.getApplyType()))) return;
-        DmsShopServiceAddress defaultAddress = serviceAddressDao.selectDefaultForMerchant(
-                order.getTenantId(), order.getMerchantId(), 2);
-        Map<Long, DmsShopServiceAddress> addressesById = new LinkedHashMap<>();
-        boolean hasMissingAddress = false;
-        for (Long productId : (refundItems == null ? List.<DmsShopAfterSaleItem>of() : refundItems).stream()
-                .map(DmsShopAfterSaleItem::getProductId).filter(Objects::nonNull).distinct().toList()) {
-            DmsShopServiceAddress address = resolveProductReturnAddress(productId, order, defaultAddress);
-            if (address == null) hasMissingAddress = true;
-            else addressesById.putIfAbsent(address.getId(), address);
-        }
-        if (addressesById.size() > 1 || (hasMissingAddress && !addressesById.isEmpty())) {
-            Asserts.fail("所选商品使用不同退货地址，请按退货地址分别提交售后申请");
-        }
-        DmsShopServiceAddress address = addressesById.isEmpty() ? defaultAddress
-                : addressesById.values().iterator().next();
+        var check = inspectReturnAddress(order, refundItems);
+        if (check.mixed()) Asserts.fail("所选商品使用不同退货地址，请按退货地址分别提交售后申请");
+        DmsShopServiceAddress address = check.address();
         if (address == null) return;
         afterSale.setReturnAddressId(address.getId());
         afterSale.setReturnAddress(joinServiceAddress(address));
     }
 
-    private DmsShopServiceAddress resolveProductReturnAddress(Long productId, DmsShopOrder order,
+    private record AddressResolution(DmsShopServiceAddress address, boolean mixed,
+                                     List<ReturnAddressCheckVO.Product> missing) {}
+
+    private AddressResolution inspectReturnAddress(DmsShopOrder order, List<DmsShopAfterSaleItem> items) {
+        DmsShopServiceAddress defaultAddress = serviceAddressDao.selectDefaultForMerchant(
+                order.getTenantId(), order.getMerchantId(), 2);
+        Map<Long, DmsShopServiceAddress> addressesById = new LinkedHashMap<>();
+        var missing = new ArrayList<ReturnAddressCheckVO.Product>();
+        var seen = new LinkedHashSet<Long>();
+        for (var item : items == null ? List.<DmsShopAfterSaleItem>of() : items) {
+            Long productId = item.getProductId();
+            if (productId == null || !seen.add(productId)) continue;
+            DmsShopProduct product = productDao.selectById(productId);
+            if (product != null && (!Objects.equals(product.getTenantId(), order.getTenantId())
+                    || !Objects.equals(product.getMerchantId(), order.getMerchantId()))) product = null;
+            DmsShopServiceAddress address = resolveProductReturnAddress(product, order, defaultAddress);
+            if (address == null) {
+                missing.add(new ReturnAddressCheckVO.Product(productId, item.getProductName(),
+                        product == null ? null : product.getProductNo()));
+            } else addressesById.putIfAbsent(address.getId(), address);
+        }
+        boolean mixed = addressesById.size() > 1 || (!missing.isEmpty() && !addressesById.isEmpty());
+        return new AddressResolution(addressesById.isEmpty() ? defaultAddress : addressesById.values().iterator().next(),
+                mixed, missing);
+    }
+
+    private DmsShopServiceAddress resolveProductReturnAddress(DmsShopProduct product, DmsShopOrder order,
                                                                DmsShopServiceAddress defaultAddress) {
-        DmsShopProduct product = productDao.selectById(productId);
-        if (product == null || !Objects.equals(product.getTenantId(), order.getTenantId())
-                || !Objects.equals(product.getMerchantId(), order.getMerchantId())
-                || product.getReturnAddressId() == null) return defaultAddress;
+        if (product == null || product.getReturnAddressId() == null) return defaultAddress;
         DmsShopServiceAddress address = serviceAddressDao.selectById(product.getReturnAddressId());
         if (address == null || !Integer.valueOf(2).equals(address.getAddressType())
                 || !Integer.valueOf(1).equals(address.getStatus())

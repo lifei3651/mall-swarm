@@ -1,6 +1,11 @@
 package com.macro.mall.distribution.service;
 
 import com.macro.mall.common.tenant.TenantContext;
+import com.macro.mall.common.exception.ApiException;
+import com.macro.mall.distribution.bonus.CustomerBonusPolicyCodes;
+import com.macro.mall.distribution.bonus.DirectReferralAmounts;
+import com.macro.mall.distribution.bonus.DirectReferralRuleConfig;
+import com.macro.mall.distribution.dao.DmsShopOrderItemDao;
 import com.macro.mall.distribution.dao.DmsBonusCalculationSnapshotDao;
 import com.macro.mall.distribution.dao.DmsBonusCalculationTaskDao;
 import com.macro.mall.distribution.dao.DmsCommissionRuleVersionDao;
@@ -47,6 +52,8 @@ public class OrderBonusTraceService {
     private final DmsCommissionRuleVersionDao ruleVersionDao;
     private final DmsShopMemberDao memberDao;
     private final DmsMemberAssetFlowDao assetFlowDao;
+    private final DirectReferralConfigService directReferralConfigService;
+    private final DmsShopOrderItemDao orderItemDao;
 
     public OrderBonusTraceVO build(DmsShopOrder order,
                                    List<DmsCommissionRecord> records,
@@ -70,7 +77,7 @@ public class OrderBonusTraceService {
         trace.setRelationCount(relations.size());
         trace.setCalculationEvidence(mapEvidence(evidence));
         fillTask(trace, task);
-        fillRuleVersion(trace, relations, safeRecords, task);
+        DmsCommissionRuleVersion version = fillRuleVersion(trace, relations, safeRecords, task);
 
         Map<Long, DmsCommissionRecord> recordsById = new LinkedHashMap<>();
         safeRecords.forEach(record -> recordsById.put(record.getId(), record));
@@ -97,7 +104,7 @@ public class OrderBonusTraceService {
         trace.setAssetFlows(assetFlows);
         trace.setClawbacks(mapClawbacks(safeClawbacks, recordsById));
         fillAmounts(trace, safeRecords, evidence, clawbackByRecord, originalByRecord, safeClawbacks, assetFlows);
-        fillStatus(trace, order, safeRecords, relations, task, safeClawbacks);
+        fillStatus(trace, order, safeRecords, relations, task, safeClawbacks, version);
         trace.setTimeline(buildTimeline(order, relations, evidence, task, safeRecords, safeRefunds, safeClawbacks));
         return trace;
     }
@@ -150,7 +157,7 @@ public class OrderBonusTraceService {
         trace.setCalculationFailReason(task.getFailReason());
     }
 
-    private void fillRuleVersion(OrderBonusTraceVO trace,
+    private DmsCommissionRuleVersion fillRuleVersion(OrderBonusTraceVO trace,
                                  List<DmsOrderRelationSnapshot> relations,
                                  List<DmsCommissionRecord> records,
                                  DmsBonusCalculationTask task) {
@@ -158,7 +165,7 @@ public class OrderBonusTraceService {
         relations.stream().map(DmsOrderRelationSnapshot::getRuleVersionId).filter(Objects::nonNull).forEach(versionIds::add);
         records.stream().map(DmsCommissionRecord::getRuleVersionId).filter(Objects::nonNull).forEach(versionIds::add);
         if (task != null && task.getRuleVersionId() != null) versionIds.add(task.getRuleVersionId());
-        if (versionIds.isEmpty()) return;
+        if (versionIds.isEmpty()) return null;
         Long versionId = versionIds.iterator().next();
         trace.setRuleVersionId(versionId);
         DmsCommissionRuleVersion version = ruleVersionDao.selectById(TenantContext.getTenantId(), versionId);
@@ -171,6 +178,7 @@ public class OrderBonusTraceService {
             trace.setStatusName("数据需核对");
             trace.setExplanation("同一订单出现多个奖金程序版本，已在追溯页明确标记，请暂停人工结算并核对。");
         }
+        return version;
     }
 
     private List<OrderBonusTraceVO.AssetFlow> collectAssetFlows(List<DmsCommissionRecord> records,
@@ -299,21 +307,72 @@ public class OrderBonusTraceService {
                 .map(this::amount).reduce(BigDecimal.ZERO, BigDecimal::add));
     }
 
+    /** 只使用订单、支付时商品与关系快照。历史缺项不能由当前会员资格或当前规则补推。 */
+    private String noPayoutReason(DmsShopOrder order, List<DmsOrderRelationSnapshot> relations,
+                                  DmsCommissionRuleVersion version) {
+        if (order.getPayTime() == null) return "没有支付成功时间，请先核对支付记录。";
+        if (CustomerBonusPolicyCodes.DISABLED.equals(version == null ? null : version.getVersionNo())) {
+            return "支付时的奖金规则已关闭。";
+        }
+        boolean direct = version != null && CustomerBonusPolicyCodes.DIRECT_REFERRAL.equals(version.getVersionNo());
+        if (!direct && !relations.isEmpty()) return "未找到奖金记录，请核对支付时的客户奖金程序与计算明细。";
+        var items = orderItemDao.selectByOrderId(order.getId());
+        if (!items.isEmpty() && items.stream().noneMatch(DirectReferralAmounts::eligible)) {
+            return "支付时所有商品均不参与标准计奖。";
+        }
+        if (!direct || relations.isEmpty()) {
+            return "缺少支付时的推广关系快照，无法区分商品不计奖、渠道规则或资格原因，请核对支付记录。";
+        }
+        var anchors = relations.stream().filter(row -> Integer.valueOf(0).equals(row.getRelationLevel())).toList();
+        var targets = relations.stream().filter(row -> Integer.valueOf(1).equals(row.getRelationLevel())).toList();
+        if (anchors.size() != 1 || targets.size() > 1 || relations.stream().anyMatch(row ->
+                !Objects.equals(row.getOrderId(), order.getId()) || !Objects.equals(row.getRuleVersionId(), version.getId())
+                || !Objects.equals(row.getTenantId(), order.getTenantId()) || !Objects.equals(row.getOrderUserId(), order.getUserId()))) {
+            return "支付时的直接推荐关系快照不完整或不一致，请核对原始记录。";
+        }
+        try {
+            DirectReferralRuleConfig config = directReferralConfigService.readSnapshot(order.getTenantId(), version);
+            BigDecimal base = items.isEmpty() ? null : DirectReferralAmounts.paidGoods(order, items);
+            if (base != null && base.signum() == 0) return "参与计奖的商品扣除优惠后实付为零，运费不计佣。";
+            if (DirectReferralRuleConfig.FIRST_PAID_ORDER.equals(config.purchaseScope())) {
+                Integer first = anchors.get(0).getFirstPaidOrderEligible();
+                if (Integer.valueOf(0).equals(first)) return "支付时只奖励首笔有效支付，本单不满足首单条件。";
+                if (!Integer.valueOf(1).equals(first)) return "缺少支付时的首单资格快照，请核对。";
+            }
+            if (targets.isEmpty()) return "支付时未记录具备推广资格的直接邀请人。可能未绑定，也可能邀请人当时无资格。";
+            var target = targets.get(0);
+            if (Integer.valueOf(0).equals(target.getTargetPromotionEligible())) return "支付时直接邀请人未取得推广资格。";
+            if (!Integer.valueOf(1).equals(target.getTargetPromotionEligible()) || target.getTargetAgentId() == null
+                    || target.getTargetUserId() == null || Objects.equals(target.getTargetUserId(), order.getUserId())) {
+                return "支付时的邀请人或资格记录异常，请核对关系快照。";
+            }
+            if (base == null) return "缺少支付时的商品快照，无法核对计佣金额。";
+            if (base.multiply(config.commissionRate()).setScale(2, RoundingMode.HALF_UP).signum() == 0) {
+                return "按支付时的计佣金额和比例计算，四舍五入到分后为零。";
+            }
+        } catch (ApiException invalidSnapshot) {
+            return "支付时的佣金规则或商品金额快照不完整，请核对历史记录。";
+        }
+        return "已找到符合条件的邀请人，但未找到奖金记录，请核对计算明细。";
+    }
+
     private void fillStatus(OrderBonusTraceVO trace,
                             DmsShopOrder order,
                             List<DmsCommissionRecord> records,
                             List<DmsOrderRelationSnapshot> relations,
                             DmsBonusCalculationTask task,
-                            List<DmsCommissionClawback> clawbacks) {
+                            List<DmsCommissionClawback> clawbacks, DmsCommissionRuleVersion version) {
         if ("DATA_CONFLICT".equals(trace.getStatus())) return;
         if (Integer.valueOf(0).equals(order.getStatus())) {
             setStatus(trace, "WAITING_PAYMENT", "等待支付", "订单尚未支付，不会冻结关系或产生奖金。");
         } else if (task != null && Integer.valueOf(3).equals(task.getStatus())) {
             setStatus(trace, "CALCULATION_FAILED", "计算失败", "奖金计算任务失败，失败原因和重试次数已保留，请处理后再结算。");
-        } else if (records.isEmpty() && relations.isEmpty()) {
-            setStatus(trace, "NOT_ENTERED", "未进入奖金程序", "该订单没有冻结推广关系，通常是普通购物账号、商品不计奖或推广资格尚未开通；不代表系统漏发奖金。");
         } else if (records.isEmpty()) {
-            setStatus(trace, "NO_PAYOUT", "未产生实际奖金", "订单已冻结关系并进入客户奖金程序，但当前关系与该客户制度没有生成有效收款记录。");
+            boolean missing = relations.isEmpty();
+            boolean processing = task != null && (Integer.valueOf(0).equals(task.getStatus()) || Integer.valueOf(1).equals(task.getStatus()));
+            setStatus(trace, missing ? "NOT_ENTERED" : "NO_PAYOUT",
+                    processing ? trace.getCalculationTaskStatusName() : missing ? "未进入奖金程序" : "未产生实际奖金",
+                    processing ? "计算任务尚未结束，请稍后核对结果。" : noPayoutReason(order, relations, version));
         } else if (trace.getDebtAmount().compareTo(BigDecimal.ZERO) > 0) {
             setStatus(trace, "DEBT_PENDING", "存在待追回金额", "订单退款后的奖金尚未全部追回，剩余金额会按客户项目规则继续抵扣或由后台核对。");
         } else if (!clawbacks.isEmpty() && clawbacks.stream().allMatch(row -> Integer.valueOf(4).equals(row.getClawbackType()))) {

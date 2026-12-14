@@ -1,5 +1,6 @@
 package com.macro.mall.distribution.service;
 
+import com.macro.mall.distribution.vo.ReturnAddressCheckVO;
 import com.macro.mall.distribution.dto.ShopAfterSaleApplyDTO;
 import com.macro.mall.distribution.dto.ShopAfterSaleAuditDTO;
 import com.macro.mall.distribution.dto.ShopAfterSaleExchangeShipmentDTO;
@@ -11,6 +12,8 @@ import com.macro.mall.distribution.entity.DmsShopMember;
 import java.util.List;
 
 public interface ShopAfterSaleService {
+
+    ReturnAddressCheckVO checkReturnAddress(Long id);
 
     /** 上传凭证前确认订单确实属于当前会员且仍可发起售后。 */
     void assertCanUploadProof(DmsShopMember member, Long orderId);

@@ -85,7 +85,12 @@ public class DirectReferralConfigServiceImpl implements DirectReferralConfigServ
     public DirectReferralRuleConfig frozen(Long tenantId, Long ruleVersionId) {
         if (tenantId == null || ruleVersionId == null) Asserts.fail("缺少支付时佣金规则版本");
         DmsCommissionRuleVersion version = ruleVersionDao.selectByIdForUpdate(tenantId, ruleVersionId);
-        if (version == null || !tenantId.equals(version.getTenantId())) Asserts.fail("支付时佣金规则版本不存在");
+        return readSnapshot(tenantId, version);
+    }
+
+    @Override
+    public DirectReferralRuleConfig readSnapshot(Long tenantId, DmsCommissionRuleVersion version) {
+        if (tenantId == null || version == null || !tenantId.equals(version.getTenantId())) Asserts.fail("支付时佣金规则版本不存在");
         if (CustomerBonusPolicyCodes.DISABLED.equals(version.getVersionNo())) return DirectReferralRuleConfig.disabled();
         if (!CustomerBonusPolicyCodes.DIRECT_REFERRAL.equals(version.getVersionNo())) {
             Asserts.fail("支付时规则不是直接推荐佣金");
