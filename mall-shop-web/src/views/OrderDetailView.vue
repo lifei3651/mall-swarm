@@ -763,7 +763,7 @@ const usedQuantity = (orderItemId) => afterSales.value
     ? [0, 4, 5, 7, 8].includes(Number(sale.status))
     : [0, 1, 4, 5, 6].includes(Number(sale.status)))
   .flatMap((sale) => sale.items || [])
-  .filter((item) => item.orderItemId === orderItemId)
+  .filter((item) => orderItemId != null && String(item.orderItemId) === String(orderItemId))
   .reduce((sum, item) => sum + Number(item.refundQuantity || 0), 0)
 
 const remainingQuantity = (item) => Math.max(0, Number(item.quantity || 0) - usedQuantity(item.id))

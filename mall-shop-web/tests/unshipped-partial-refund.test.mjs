@@ -32,8 +32,9 @@ test('H5未发货退款草稿按所选商品计算金额，部分退不退运费
   assert.equal(page.estimatedProductRefund.value, 90)
   assert.equal(page.estimatedFreightRefund.value, 0)
   assert.deepEqual(JSON.parse(JSON.stringify(page.selectedRefundItems.value)), [{ orderItemId: '1', quantity: 1 }])
-  context.afterSales.value = [{ applyType: 4, status: 1, productRefundAmount: 90, items: [{ orderItemId: '1', refundQuantity: 1 }] }]
+  context.afterSales.value = [{ applyType: 4, status: 1, productRefundAmount: 90, items: [{ orderItemId: 1, refundQuantity: 1 }] }]
   page.startExceptionRefund()
+  assert.deepEqual(JSON.parse(JSON.stringify(page.selectedRefundItems.value)), [{ orderItemId: '2', quantity: 2 }])
   page.setRefundQuantity(items[1], -1)
   assert.equal(page.estimatedProductRefund.value, 90)
   assert.equal(page.estimatedFreightRefund.value, 0)

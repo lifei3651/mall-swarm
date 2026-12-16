@@ -16,13 +16,14 @@
         start-placeholder="开始日期"
         end-placeholder="结束日期"
         value-format="YYYY-MM-DD"
-        @change="fetchSummary"
+        @change="handleRangeChange"
       />
-      <el-button type="primary" @click="fetchSummary">刷新</el-button>
+      <el-button type="primary" @click="handleRangeChange">刷新</el-button>
       <el-button @click="handleExport">导出Excel</el-button>
     </div>
 
-    <div class="summary-grid" v-loading="loading">
+    <p v-if="reportMessage" class="report-message" role="status">{{ reportMessage }}</p>
+    <div v-else class="summary-grid" v-loading="loading">
       <div class="summary-item">
         <div class="label">订单数</div>
         <div class="value">{{ summary.orderCount || 0 }}</div>
@@ -71,7 +72,7 @@
       </div>
     </div>
 
-    <div class="receipt-section" v-loading="loading">
+    <div v-if="!reportMessage" class="receipt-section" v-loading="loading">
       <div class="section-title">订单支付渠道</div>
       <el-table :data="channelRows" style="width: 100%">
         <el-table-column prop="name" label="渠道" min-width="150" />
@@ -112,7 +113,7 @@
       />
     </div>
 
-    <div class="chart-section">
+    <div v-show="!reportMessage" class="chart-section">
       <div class="section-title">每日趋势</div>
       <div ref="chartRef" class="finance-chart"></div>
     </div>
@@ -182,6 +183,7 @@ const allowedRanges = new Set(['today', '7days', 'month', 'total', 'custom'])
 const range = ref(allowedRanges.has(route.query.range) ? route.query.range : 'today')
 const customDates = ref([])
 const summary = ref({})
+const reportMessage = ref('正在加载财务数据…')
 const channelRows = computed(() => {
   const value = summary.value
   const rows = [
@@ -212,23 +214,21 @@ const ensureEcharts = async () => {
 const fetchSummary = async () => {
   const requestId = ++summaryRequestId
   if (disposed) return
+  // Changing the range invalidates every dated result, including the previous chart.
+  summary.value = {}
+  dailyRows.value = []
+  shareRows.value = []
+  riskAlerts.value = []
+  chartInstance?.clear()
   if (range.value === 'custom' && (!customDates.value || customDates.value.length !== 2)) {
     loading.value = false
-    summary.value = {}
-    dailyRows.value = []
-    shareRows.value = []
-    riskAlerts.value = []
-    chartInstance?.clear()
-    ElMessage.warning('请选择自定义日期范围')
+    reportMessage.value = '请选择自定义日期范围'
     return
   }
   loading.value = true
+  reportMessage.value = '正在加载财务数据…'
   try {
-    const params = { range: range.value }
-    if (range.value === 'custom') {
-      params.startDate = customDates.value[0]
-      params.endDate = customDates.value[1]
-    }
+    const params = buildParams()
     const [summaryRes, dailyRes, shareRes, alertRes, ruleRes] = await Promise.all([
       getFinanceSummary(params),
       getFinanceDailySummary(params),
@@ -237,15 +237,19 @@ const fetchSummary = async () => {
       listRiskRules(),
     ])
     if (disposed || requestId !== summaryRequestId) return
-    summary.value = summaryRes.data || {}
+    if (!summaryRes.data) throw new Error('未返回财务汇总')
+    summary.value = summaryRes.data
     dailyRows.value = dailyRes.data || []
     shareRows.value = shareRes.data || []
     riskAlerts.value = alertRes.data || []
     riskRules.value = ruleRes.data || []
+    reportMessage.value = ''
     await nextTick()
     await renderChart(requestId)
   } catch (error) {
-    if (!disposed && requestId === summaryRequestId) throw error
+    if (disposed || requestId !== summaryRequestId) return
+    reportMessage.value = '财务数据加载失败，请点击刷新重试'
+    throw error
   } finally {
     if (!disposed && requestId === summaryRequestId) loading.value = false
   }
@@ -265,21 +269,21 @@ const handleExport = async () => {
     ElMessage.warning('请选择自定义日期范围')
     return
   }
-  const res = await exportFinanceDailySummary(buildParams())
+  const params = buildParams()
+  const res = await exportFinanceDailySummary(params)
   const blob = new Blob([res.data], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   })
   const url = window.URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `财务日报-${range.value}.xlsx`
+  link.download = `财务日报-${params.range}.xlsx`
   link.click()
   window.URL.revokeObjectURL(url)
 }
 
-const handleRangeChange = () => {
-  fetchSummary()
-}
+// The report already shows the failure and retry action. UI events have no caller to await a rejection.
+const handleRangeChange = () => fetchSummary().catch(() => {})
 
 const submitRiskRule = async (row) => {
   if (savingRiskRuleId.value !== null) return
@@ -289,7 +293,7 @@ const submitRiskRule = async (row) => {
   try {
     await saveRiskRule(row)
     ElMessage.success('风险规则已保存')
-    await fetchSummary()
+    await handleRangeChange()
   } finally {
     savingRiskRuleId.value = null
   }
@@ -328,7 +332,7 @@ const handleResize = () => {
 }
 
 onMounted(() => {
-  fetchSummary()
+  handleRangeChange()
   window.addEventListener('resize', handleResize)
 })
 
@@ -346,6 +350,12 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 12px;
   margin-bottom: 16px;
+}
+
+.report-message {
+  padding: 24px 0;
+  text-align: center;
+  color: var(--admin-text);
 }
 
 .summary-grid {

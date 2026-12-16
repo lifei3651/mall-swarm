@@ -99,6 +99,64 @@ describe('财务筛选异步响应', () => {
     expect(w.vm.summary.orderCount).toBe(3)
   })
 
+  it('已展示当日收款后切到当月查询失败，不把旧收款或零元当成新结果', async () => {
+    const w = start()
+    requests[0].resolve({ data: { payAmount: 89.01, manualBalanceAddedAmount: 25, wechatPayAmount: 89.01 } })
+    await flushPromises()
+    expect(w.text()).toContain('¥89.01')
+    w.vm.range = 'month'
+    const query = w.vm.fetchSummary()
+    const failure = expect(query).rejects.toThrow('offline')
+    requests[1].reject(new Error('offline'))
+    await failure
+    await flushPromises()
+    expect(w.text()).not.toContain('¥89.01')
+    expect(w.text()).not.toContain('¥25.00')
+    expect(w.text()).not.toContain('¥0.00')
+    expect(w.text()).toContain('财务数据加载失败')
+    expect(w.vm.dailyRows).toEqual([])
+    expect(w.vm.shareRows).toEqual([])
+    expect(w.vm.riskAlerts).toEqual([])
+    expect(chart.clear).toHaveBeenCalled()
+    const retry = w.vm.fetchSummary()
+    requests[2].resolve({ data: { payAmount: 0, manualBalanceAddedAmount: 0 } })
+    await retry
+    expect(w.text()).not.toContain('财务数据加载失败')
+    expect(w.text()).toContain('¥0.00')
+    expect(w.vm.dailyRows[0].statDate).toBe('month')
+  })
+
+  it('首屏未返回汇总时提示重试，不显示零金额', async () => {
+    const w = start()
+    requests[0].resolve({ data: null })
+    await flushPromises()
+    expect(w.text()).toContain('财务数据加载失败')
+    expect(w.text()).not.toContain('¥0.00')
+    expect(chart.init).not.toHaveBeenCalled()
+  })
+
+  it('导出等待期间切换筛选，文件名与发出请求时的范围一致', async () => {
+    const w = start()
+    const file = deferred()
+    api.exportFinanceDailySummary.mockReturnValueOnce(file.promise)
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL() { return 'blob:report' }
+      static revokeObjectURL() {}
+    })
+    try {
+      const exporting = w.vm.handleExport()
+      w.vm.range = 'month'
+      file.resolve({ data: 'test' })
+      await exporting
+      expect(api.exportFinanceDailySummary).toHaveBeenCalledWith({ range: 'today' })
+      expect(click.mock.instances[0].download).toBe('财务日报-today.xlsx')
+    } finally {
+      click.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('离开页面后的响应不能再初始化图表或更新汇总', async () => {
     const w = start()
     const page = w.vm

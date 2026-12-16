@@ -1085,7 +1085,7 @@ const refundedQuantity = (row, itemId) => (row?.afterSales || [])
     ? [0, 4, 5, 7, 8].includes(Number(sale.status))
     : [0, 1, 4, 5, 6].includes(Number(sale.status)))
   .flatMap((sale) => sale.items || [])
-  .filter((item) => item.orderItemId === itemId)
+  .filter((item) => itemId != null && String(item.orderItemId) === String(itemId))
   .reduce((sum, item) => sum + Number(item.refundQuantity || 0), 0)
 const remainingRefundQuantity = (row, item) => Math.max(0, Number(item?.quantity || 0) - refundedQuantity(row, item?.id))
 const selectedRefundQuantity = computed(() => Object.values(manualRefundForm.value.items || {})
@@ -1512,6 +1512,11 @@ const submitManualRefund = async () => {
     ElMessage.warning('请选择本次退款涉及的商品盒数')
     return
   }
+  const exceedsRemaining = items.some(({ orderItemId, quantity }) => {
+    const line = currentOrder.value.items.find(item => String(item.id) === orderItemId)
+    return !line || quantity > remainingRefundQuantity(currentOrder.value, line)
+  })
+  if (exceedsRemaining) return ElMessage.warning('所选商品超出剩余可退数量，请核对后重新选择')
   if (manualRefundForm.value.refundMode === 'AMOUNT' && Number(manualRefundForm.value.productRefundAmount || 0) <= 0) {
     ElMessage.warning('请输入大于0的商品退款金额')
     return
