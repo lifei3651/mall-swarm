@@ -17,6 +17,28 @@ export function couponRefundPreview(items = [], selected = [], sales = []) {
   return total / 100
 }
 
+// Non-coupon refunds round each selected line before summing, as ShopAfterSaleServiceImpl does.
+// The final selection absorbs the remaining cents from earlier partial refunds.
+export function proportionalRefundPreview(items, selected, productBase, remainingAmount, allRemaining) {
+  const cents = amount => Math.round(Number(amount) * 100)
+  const available = cents(remainingAmount)
+  if (!Number.isSafeInteger(available) || available <= 0 || !selected.length) return 0
+  if (allRemaining) return available / 100
+  const base = cents(productBase)
+  const gross = items.reduce((sum, item) => sum + cents(item.totalAmount), 0)
+  if (!Number.isSafeInteger(gross) || !Number.isSafeInteger(base) || gross <= 0 || base <= 0) return 0
+  let total = 0
+  for (const choice of selected) {
+    const item = items.find(line => String(line.id) === String(choice.orderItemId))
+    const quantity = Number(item?.quantity), count = Number(choice.quantity)
+    if (!item || !Number.isSafeInteger(count) || count <= 0 || !Number.isSafeInteger(quantity) || count > quantity) return 0
+    // Eight decimal places in yuan correspond to six in cents.
+    const portion = Math.round(cents(item.totalAmount) * count / quantity * 1e6) / 1e6
+    total += Math.round(portion * base / gross)
+  }
+  return Number.isSafeInteger(total) && total > 0 ? Math.min(available, total) / 100 : 0
+}
+
 // Fail closed if a stale server ignores a selected coupon or returns inconsistent totals.
 export function couponQuoteValid(quote, claimId) {
   if (!quote) return false

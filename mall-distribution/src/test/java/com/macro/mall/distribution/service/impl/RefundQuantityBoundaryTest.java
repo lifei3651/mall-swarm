@@ -133,6 +133,45 @@ class RefundQuantityBoundaryTest {
         verify(fixture.saleDao, never()).insert(any()); verify(fixture.saleItemDao, never()).insertBatch(any());
     }
 
+    static List<DmsShopOrderItem> fourEqualLines(long orderId) {
+        return java.util.stream.LongStream.rangeClosed(1, 4).mapToObj(id -> {
+            DmsShopOrderItem item = new DmsShopOrderItem();
+            item.setId(id);
+            item.setProductId(id);
+            item.setOrderId(orderId);
+            item.setQuantity(1);
+            item.setTotalAmount(new BigDecimal("0.01"));
+            return item;
+        }).toList();
+    }
+
+    static void assertTwoCentAllocation(DmsShopAfterSaleItemDao dao) {
+        ArgumentCaptor<List<DmsShopAfterSaleItem>> saved = ArgumentCaptor.forClass(List.class);
+        verify(dao).insertBatch(saved.capture());
+        assertEquals(4, saved.getValue().size());
+        List<BigDecimal> amounts = saved.getValue().stream().map(DmsShopAfterSaleItem::getRefundAmount).toList();
+        assertTrue(amounts.stream().allMatch(amount -> amount.signum() >= 0), amounts.toString());
+        assertEquals(new BigDecimal("0.02"), amounts.stream().reduce(BigDecimal.ZERO, BigDecimal::add));
+    }
+
+    @Test void fullCancellationNeverPushesRoundingExcessOntoANegativeLastLine() {
+        Fixture f = new Fixture();
+        DmsShopOrder order = f.orderDao.selectByIdForUpdate(1L);
+        order.setTotalAmount(new BigDecimal("0.04"));
+        order.setDiscountAmount(new BigDecimal("0.02"));
+        order.setPayAmount(new BigDecimal("0.02"));
+        var lines = fourEqualLines(1L);
+        when(f.itemDao.selectByOrderId(1L)).thenReturn(lines);
+        when(f.saleDao.insert(any())).thenReturn(1);
+        ShopAfterSaleApplyDTO apply = new ShopAfterSaleApplyDTO();
+        apply.setOrderId(1L);
+        apply.setApplyType(4);
+        apply.setReason("取消未发货订单");
+        apply.setItems(lines.stream().map(item -> line(item.getId(), 1)).toList());
+        f.service.apply(f.member, apply);
+        assertTwoCentAllocation(f.saleItemDao);
+    }
+
     @Test void partialRefundKeepsRemainingShipmentAndOnlyAllRefundsCloseOrder() {
         Fixture fixture = new Fixture(); DmsShopOrder order = fixture.orderDao.selectByIdForUpdate(1L);
         when(fixture.saleItemDao.sumCompletedQuantityByOrderId(1L)).thenReturn(1);

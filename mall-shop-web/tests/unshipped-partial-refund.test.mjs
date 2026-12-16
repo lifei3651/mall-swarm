@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
+import { proportionalRefundPreview } from '../src/utils/couponAmounts.js'
 
 const source = readFileSync(new URL('../src/views/OrderDetailView.vue', import.meta.url), 'utf8')
 test('H5未发货退款显示逐商品数量选择，不再锁定全部剩余商品', () => {
@@ -13,6 +14,7 @@ test('H5未发货退款显示逐商品数量选择，不再锁定全部剩余商
 test('H5未发货退款草稿按所选商品计算金额，部分退不退运费，全退才退', () => {
   const items = [{ id: '1', quantity: 1, totalAmount: 100 }, { id: '2', quantity: 2, totalAmount: 200 }]
   const context = {
+    proportionalRefundPreview,
     computed: fn => ({ get value() { return fn() } }),
     detail: { value: { items } }, order: { value: { status: 1, totalAmount: 300, discountAmount: 30, freightAmount: 10 } },
     afterSales: { value: [] }, shipments: { value: [] }, refundQuantities: { value: {} },
@@ -50,6 +52,7 @@ test('89元退款完成后H5按钮显示0.01，实际POST只包含B，商家备�
   const sales = [{ applyType: 4, status: 1, productRefundAmount: '89.00', auditRemark: '1', items: [{ orderItemId: '1', refundQuantity: 1 }] }]
   const calls = []
   const context = {
+    proportionalRefundPreview,
     computed: fn => ({ get value() { return fn() } }),
     detail: { value: { items } }, order: { value: { id: '10', status: 1, totalAmount: '89.01', freightAmount: '0.00' } },
     afterSales: { value: sales }, shipments: { value: [] }, refundQuantities: { value: {} },

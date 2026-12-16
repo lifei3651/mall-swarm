@@ -41,7 +41,7 @@ test('H5 已有支付密码沿用原有待支付订单路径', async () => {
 
 test('H5 首次设置只保存密码，明确继续后才进入原余额付款路径', async () => {
   const calls = [], ref = value => ({ value })
-  const context = { setupPasswordSubmitting: ref(false), payPasswordSubmitting: ref(false), submitting: ref(false),
+  const context = { checkoutIsCurrent: () => true, setupPasswordSubmitting: ref(false), payPasswordSubmitting: ref(false), submitting: ref(false),
     setupPasswordError: ref(''), payPasswordError: ref(''),
     setupPasswordForm: ref({ loginPassword: 'login-secret', smsCode: '123456', newPassword: '654321' }),
     setupPasswordConfirm: ref('654321'), walletSummary: ref({ hasPaymentPassword: false }),

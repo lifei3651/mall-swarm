@@ -14,6 +14,30 @@ test('售后估算复用H5优惠分摊、已退金额扣除、整单未发货退
   detail.order.status=2;assert.equal(policy.refundEstimate(detail,[{id:'1',selectedQuantity:1}],1).total,40)
   assert.equal(policy.refundEstimate(detail,[{id:'1',selectedQuantity:1}],3).total,0)
 })
+test('仍为待发货但已有包裹或旧运单，退完剩余商品也不预估退运费', () => {
+  const policy = commerceEnv().load('pages/order-detail/policy')
+  const item = { id: '1', quantity: 1, totalAmount: 10 }
+  const detail = { order: { status: 1, totalAmount: 10, freightAmount: 8 }, items: [item] }
+  const selected = [{ id: '1', selectedQuantity: 1 }]
+  for (const record of [
+    { ...detail, shipments: [{ shipmentQuantity: 1 }] },
+    { ...detail, order: { ...detail.order, deliveryNo: 'SYNTHETIC' } },
+  ]) {
+    assert.deepEqual(clone(policy.refundEstimate(record, selected, 4)), { product: 10, freight: 0, total: 10 })
+  }
+})
+
+test('未用券的多行退款按后台逐行取整，退完时以剩余商品款为准', () => {
+  const policy = commerceEnv().load('pages/order-detail/policy')
+  const items = ['1','2','3','4'].map(id => ({ id, quantity: 1, totalAmount: '1.01', selectedQuantity: 1 }))
+  const detail = { order: { status: 2, totalAmount: '4.04', discountAmount: '2.02' }, items }
+  assert.equal(policy.refundEstimate(detail, items.slice(0, 2), 2).total, 1.02)
+  assert.equal(policy.refundEstimate(detail, items, 2).total, 2.02)
+  detail.afterSales = [{ applyType: 2, status: 1, productRefundAmount: '1.02',
+    items: items.slice(0, 2).map(item => ({ orderItemId: item.id, refundQuantity: 1 })) }]
+  assert.equal(policy.refundEstimate(detail, items.slice(2), 2).total, 1)
+})
+
 const wallet = { balance: '100.00', hasPaymentPassword: true, paymentPasswordLocked: false }
 test('订单取消、收货、撤销售后、换货收货的旧确认框不能作用到新登录会话', async () => {
   for (const handler of ['receive','cancelOrder','cancelAfterSale','receiveExchange']) {

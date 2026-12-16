@@ -178,7 +178,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { memberSearchFailureMessage, memberSearchEmptyText, validateMemberSearch, validateSearchKeyword } from '@/utils/searchFeedback'
 import { useSearchAutoRestore } from '@/utils/searchAutoRestore'
@@ -217,41 +217,59 @@ const buildParams = (page) => ({
   pageSize: page.size,
 })
 
+let orderRequest = 0
+let sourceRequest = 0
+let detailRequest = 0
+const invalidateQueries = () => {
+  orderRequest++
+  sourceRequest++
+  detailRequest++
+  loading.value = false
+  bonusLoading.value = false
+}
+
 const fetchOrders = async () => {
+  const request = ++orderRequest
   loading.value = true
   try {
     const res = await listAuditOrders(buildParams(orderPage.value))
+    if (request !== orderRequest) return
     orders.value = res.data?.list || []
     orderPage.value.total = Number(res.data?.total || 0)
   } catch (error) {
+    if (request !== orderRequest) return
     orders.value = []
     orderPage.value.total = 0
     if (searchForm.value.memberKey) {
       searchFeedback.value ||= memberSearchFailureMessage(error, searchForm.value.memberKey, '订单账务')
     }
   } finally {
-    loading.value = false
+    if (request === orderRequest) loading.value = false
   }
 }
 
 const fetchBonusSources = async () => {
+  const request = ++sourceRequest
   bonusLoading.value = true
   try {
     const res = await listBonusSources(buildParams(bonusPage.value))
+    if (request !== sourceRequest) return
     bonusSources.value = res.data?.list || []
     bonusPage.value.total = Number(res.data?.total || 0)
   } catch (error) {
+    if (request !== sourceRequest) return
     bonusSources.value = []
     bonusPage.value.total = 0
     if (searchForm.value.memberKey) {
       searchFeedback.value ||= memberSearchFailureMessage(error, searchForm.value.memberKey, '奖金来源')
     }
   } finally {
-    bonusLoading.value = false
+    if (request === sourceRequest) bonusLoading.value = false
   }
 }
 
 const handleSearch = async () => {
+  invalidateQueries()
   const validation = validateMemberSearch(searchForm.value.memberKey)
   if (!validation.valid) {
     orders.value = []
@@ -297,9 +315,19 @@ const handleOrderSizeChange = () => { orderPage.value.page = 1; fetchOrders() }
 const handleBonusSizeChange = () => { bonusPage.value.page = 1; fetchBonusSources() }
 
 const openFinance = async (row) => {
-  const res = await getOrderFinance(row.orderId)
-  financeDetail.value = res.data || {}
-  financeVisible.value = true
+  const request = ++detailRequest
+  try {
+    const res = await getOrderFinance(row.orderId)
+    if (request !== detailRequest) return
+    if (!res.data) {
+      searchFeedback.value = '暂未取得该订单的账务明细，请重新查询'
+      return
+    }
+    financeDetail.value = res.data
+    financeVisible.value = true
+  } catch {
+    if (request === detailRequest) searchFeedback.value = '订单账务详情加载失败，请重新查询'
+  }
 }
 
 const allocationTypeText = (type) => type === 'PRODUCT_COST' ? '产品成本' : '剩余商品款'
@@ -312,6 +340,7 @@ const memberAuxiliary = (memberAccount, value) => {
 }
 
 onMounted(handleSearch)
+onBeforeUnmount(invalidateQueries)
 </script>
 
 <style scoped>

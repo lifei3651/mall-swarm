@@ -14,6 +14,11 @@ const { couponQuoteValid, canReviseRejectedOrder } = require('../../utils/h5-rul
 function idempotencyKey() {
   return `MINI-CHECKOUT-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
 }
+const emptyCheckoutDetails = () => ({
+  rows: [], count: 0, total: '0.00', activityName: '', address: null,
+  couponEnabled: false, couponOptions: [], couponPickerVisible: false,
+  wechatPayEnabled: false, balanceAvailable: false, balanceSummary: null, balanceError: ''
+})
 const emptyPasswordSetup = () => ({ loginPassword: '', smsCode: '', newPassword: '', confirmPassword: '' })
 
 Page({
@@ -25,16 +30,11 @@ Page({
     quoteLoading: false,
     quoteReady: false,
     quoteError: '',
-    couponClaimId: '', couponOptions: [], couponPickerVisible: false, couponEnabled: false, discount: '0.00',
-    activityName: '',
-    rows: [],
-    address: null,
-    count: 0,
-    total: '0.00',
+    ...emptyCheckoutDetails(),
+    couponClaimId: '', discount: '0.00',
     freight: '--',
     payTotal: '--',
-    wechatPayEnabled: false,
-    balanceAvailable: false, balanceSummary: null, balanceError: '', payType: 'WECHAT',
+    payType: 'WECHAT',
     needSmsVerify: false,
     smsCode: '',
     smsCooldown: 0,
@@ -55,9 +55,29 @@ Page({
       ? `/pages/checkout/index?activityId=${encodeURIComponent(options.activityId || '')}&quantity=${encodeURIComponent(options.quantity === undefined ? '1' : options.quantity)}`
       : this.directMode ? '/pages/checkout/index?direct=1' : '/pages/checkout/index'
     this.submitKey = idempotencyKey()
+    this.checkoutOwner = session.getToken()
+  },
+  syncCheckoutOwner() {
+    const token = session.getToken()
+    if (this.checkoutOwner !== undefined && this.checkoutOwner !== token) {
+      this.loadGeneration = (this.loadGeneration || 0) + 1
+      this.invalidateQuote()
+      clearInterval(this.smsTimer)
+      clearInterval(this.passwordSetupTimer)
+      this.selectedAddressId = ''
+      this.setData({
+        ...emptyCheckoutDetails(), loading: false, loadError: '', payType: 'WECHAT', couponClaimId: '',
+        remark: '', remarkDraft: '', remarkEditorVisible: false, smsCode: '', smsCooldown: 0, smsSending: false,
+        passwordSetupVisible: false, passwordSetupBusy: false, passwordSetupSending: false,
+        passwordSetupSaved: false, passwordSetupForm: emptyPasswordSetup(), passwordSetupError: '', passwordSetupCooldown: 0
+      })
+    }
+    this.checkoutOwner = token
+    return token
   },
   onShow() {
     this.inactive = false
+    this.syncCheckoutOwner()
     theme.apply(this)
     if (this.data.submitting || this.createdPaymentId) return
     if (auth.requireLogin(this.route || '/pages/checkout/index')) {
@@ -70,14 +90,15 @@ Page({
   invalidateQuote() {
     this.quoteGeneration = (this.quoteGeneration || 0) + 1
     this.quotedPayload = ''
-    feedback.update(this, { quoteReady: false, quoteLoading: false, quoteError: '', freight: '--', payTotal: '--', needSmsVerify: false })
+    feedback.update(this, { quoteReady: false, quoteLoading: false, quoteError: '', freight: '--', payTotal: '--', discount: '0.00', needSmsVerify: false })
   },
   async load() {
     if (this.data.submitting || this.createdPaymentId) return
+    const token = this.syncCheckoutOwner()
     const generation = this.loadGeneration = (this.loadGeneration || 0) + 1
-    const token = session.getToken()
     this.invalidateQuote()
-    feedback.update(this, { loading: true, loadError: '', wechatPayEnabled: false })
+    // Keep the selected ID for a retry, but never re-quote stale address or wallet data.
+    feedback.update(this, { ...emptyCheckoutDetails(), loading: true, loadError: '' })
     try {
       if (this.flashSaleMode && this.directMode) throw new Error('结算入口无效，请返回重新选择')
       const source = this.flashSaleMode ? await this.loadActivity() : { rows: this.directMode ? cart.directItems() : cart.selected(), activityName: '' }
@@ -86,7 +107,7 @@ Page({
         const invalid = source.rows.find((row) => row.unavailable)
         if (invalid) throw new Error(invalid.unavailable)
       }
-      if (generation !== this.loadGeneration) return
+      if (generation !== this.loadGeneration || token !== session.getToken()) return
       const rows = source.rows.map((row) => {
         const productId = format.identifier(row.productId)
         const skuId = row.skuId === null || row.skuId === undefined || row.skuId === '' ? '' : format.identifier(row.skuId)
@@ -105,10 +126,9 @@ Page({
       ])
       if (token !== session.getToken() || generation !== this.loadGeneration) return
       const couponEnabled = !this.flashSaleMode && Number(businessConfig && businessConfig.couponEnabled) === 1
-      feedback.update(this, { couponEnabled, couponClaimId: couponEnabled ? this.data.couponClaimId : '',
-        couponOptions: couponEnabled ? this.data.couponOptions : [], couponPickerVisible: false })
+      feedback.update(this, { couponEnabled, couponClaimId: couponEnabled ? this.data.couponClaimId : '' })
       const addresses = (rawAddresses || []).filter((item) => format.identifier(item.id))
-      const currentId = this.selectedAddressId || (this.data.address && String(this.data.address.id))
+      const currentId = this.selectedAddressId
       const address = (addresses || []).find((item) => String(item.id) === currentId)
         || (addresses || []).find((item) => Number(item.isDefault) === 1) || (addresses || [])[0] || null
       this.selectedAddressId = address ? String(address.id) : ''
@@ -119,10 +139,15 @@ Page({
       feedback.update(this, { address, wechatPayEnabled, balanceAvailable, balanceSummary: balanceAvailable ? { ...wallet, balanceText: format.money(wallet.balance) } : null, balanceError: balanceModeEnabled && !balanceAvailable ? '余额状态暂不可用，可刷新后重试' : '', payType })
       if (address) await this.quoteFreight(address)
     } catch (error) {
-      if (generation !== this.loadGeneration) return
+      if (generation !== this.loadGeneration || token !== session.getToken()) return
       feedback.update(this, { loadError: error.message || '结算信息加载失败' })
       feedback.toast({ title: error.message || '结算信息加载失败', icon: 'none' })
-    } finally { if (generation === this.loadGeneration) feedback.update(this, { loading: false }) }
+    } finally {
+      if (generation === this.loadGeneration) {
+        if (token !== session.getToken()) this.onShow()
+        else feedback.update(this, { loading: false })
+      }
+    }
   },
   async loadActivity() {
     if (!this.activityId || !Number.isInteger(this.activityQuantity) || this.activityQuantity < 1 || this.activityQuantity > 99) {
@@ -155,6 +180,7 @@ Page({
   acceptSelectedAddress(address) {
     const id = address && format.identifier(address.id)
     if (!id) return
+    this.syncCheckoutOwner()
     this.selectedAddressId = id
     this.invalidateQuote()
   },
@@ -166,6 +192,9 @@ Page({
     })
   },
   async quoteFreight(address) {
+    if (this.inactive || this.data.loadError) return
+    if (this.checkoutOwner !== undefined && this.checkoutOwner !== session.getToken()) return this.onShow()
+    const token = session.getToken()
     this.invalidateQuote()
     const generation = this.quoteGeneration
     const payload = this.orderPayload(address, false)
@@ -175,12 +204,12 @@ Page({
         url: '/shop/orders/freight-quote', method: 'POST',
         data: payload
       })
-      if (generation !== this.quoteGeneration) return
+      if (generation !== this.quoteGeneration || token !== session.getToken()) return
       if (!couponQuoteValid(quote, payload.couponClaimId)) {
         throw new Error('结算金额返回异常，请重新计算')
       }
       const needSmsVerify = await this.checkPaymentVerify(quote.payAmount)
-      if (generation !== this.quoteGeneration) return
+      if (generation !== this.quoteGeneration || token !== session.getToken()) return
       this.quotedPayload = JSON.stringify(payload)
       feedback.update(this, {
         couponEnabled: !this.flashSaleMode && quote.couponEnabled === true,
@@ -192,14 +221,19 @@ Page({
         needSmsVerify, quoteReady: true, quoteError: ''
       })
     } catch (error) {
-      if (generation !== this.quoteGeneration) return
+      if (generation !== this.quoteGeneration || token !== session.getToken()) return
       if (this.data.couponClaimId && String(error.message || '').includes('已关闭优惠券')) {
         feedback.update(this, { couponEnabled: false, couponClaimId: '', couponOptions: [], couponPickerVisible: false })
         await this.quoteFreight(address)
         return
       }
       feedback.update(this, { quoteReady: false, freight: '--', payTotal: '--', quoteError: error.message || '结算金额计算失败，请重试' })
-    } finally { if (generation === this.quoteGeneration) feedback.update(this, { quoteLoading: false }) }
+    } finally {
+      if (generation === this.quoteGeneration) {
+        if (token !== session.getToken()) this.onShow()
+        else feedback.update(this, { quoteLoading: false })
+      }
+    }
   },
   retryQuote() {
     if (this.data.submitting || this.data.quoteLoading) return
@@ -231,10 +265,14 @@ Page({
     feedback.update(this, { smsCode: String(event.detail.value || '').replace(/\D/g, '').slice(0, 6) })
   },
   async sendPaymentSms() {
+    if (this.inactive) return
+    if (this.checkoutOwner !== session.getToken()) return this.onShow()
     if (this.data.smsSending || this.data.smsCooldown > 0) return
+    const token = session.getToken()
     feedback.update(this, { smsSending: true })
     try {
       await request({ url: '/sms/send/payment', method: 'POST' })
+      if (token !== session.getToken()) return
       feedback.update(this, { smsCooldown: 60 })
       clearInterval(this.smsTimer)
       this.smsTimer = setInterval(() => {
@@ -244,8 +282,8 @@ Page({
       }, 1000)
       feedback.toast({ title: '验证码已发送', icon: 'success' })
     } catch (error) {
-      feedback.toast({ title: error.message || '验证码发送失败', icon: 'none' })
-    } finally { feedback.update(this, { smsSending: false }) }
+      if (token === session.getToken()) feedback.toast({ title: error.message || '验证码发送失败', icon: 'none' })
+    } finally { if (token === session.getToken()) feedback.update(this, { smsSending: false }) }
   },
   onHide() {
     this.inactive = true
@@ -314,6 +352,7 @@ Page({
     this.setData({ [`passwordSetupForm.${field}`]: value, passwordSetupError: '' })
   },
   async sendPasswordSetupCode() {
+    if (this.checkoutOwner !== session.getToken()) return this.onShow()
     if (!this.data.passwordSetupVisible || this.data.passwordSetupBusy || this.data.passwordSetupSending || this.data.passwordSetupCooldown || this.inactive) return
     const token = session.getToken(), generation = this.passwordSetupGeneration
     const current = () => !this.inactive && token === session.getToken() && this.passwordSetupOwner === token && generation === this.passwordSetupGeneration
@@ -334,6 +373,7 @@ Page({
     finally { if (current()) this.setData({ passwordSetupSending: false }) }
   },
   async savePasswordSetup() {
+    if (this.checkoutOwner !== session.getToken()) return this.onShow()
     if (!this.data.passwordSetupVisible || this.data.passwordSetupBusy || this.inactive) return
     const form = { ...this.data.passwordSetupForm }
     if (!form.loginPassword) return this.setData({ passwordSetupError: '请输入当前商城登录密码' })
@@ -358,9 +398,10 @@ Page({
     await this.submit()
   },
   async submit() {
-    if (this.data.remarkEditorVisible) return
+    if (this.inactive || this.data.remarkEditorVisible || this.data.loadError) return
     if (this.data.passwordSetupVisible) return
     if (this.data.submitting || this.createdPaymentId) return
+    if (this.checkoutOwner !== session.getToken()) return this.onShow()
     if (!auth.requireLogin(this.route || '/pages/checkout/index')) return
     if (!this.data.wechatPayEnabled && !this.data.balanceAvailable) return feedback.notice('当前没有可用的在线支付方式，请联系商城客服')
     if (!this.data.address) { feedback.toast({ title: '请先添加收货地址', icon: 'none' }); return }

@@ -242,17 +242,17 @@ public class ShopAfterSaleServiceImpl implements ShopAfterSaleService {
         if (refundQuantity <= 0) Asserts.fail("请选择实际退回的商品数量");
         BigDecimal approvedProductRefund = nullToZero(afterSaleItemDao.sumApprovedProductRefundByOrderId(order.getId()));
         BigDecimal remainingProductRefund = productBase.subtract(approvedProductRefund).max(BigDecimal.ZERO);
-        BigDecimal productRefund = refundItems.stream().map(DmsShopAfterSaleItem::getRefundAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add).min(remainingProductRefund);
+        BigDecimal allocated = refundItems.stream().map(DmsShopAfterSaleItem::getRefundAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal productRefund = allocated.min(remainingProductRefund);
         boolean refundAllRemaining = refundQuantity == totalRemainingQuantity;
         // 未发货取消可按商品/数量申请；仅退完剩余商品时退款尾差与运费才整单收尾。
         if (refundAllRemaining && order.getCouponClaimId() == null) productRefund = remainingProductRefund;
-        BigDecimal allocated = refundItems.stream().map(DmsShopAfterSaleItem::getRefundAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal allocationDifference = productRefund.subtract(allocated);
-        if (order.getCouponClaimId() != null && allocationDifference.signum() != 0) Asserts.fail("优惠订单历史退款金额不一致，请核查");
-        DmsShopAfterSaleItem lastItem = refundItems.get(refundItems.size() - 1);
-        lastItem.setRefundAmount(lastItem.getRefundAmount().add(allocationDifference));
+        if (order.getCouponClaimId() != null) {
+            if (productRefund.compareTo(allocated) != 0) Asserts.fail("优惠订单历史退款金额不一致，请核查");
+        } else {
+            balanceRefundLines(refundItems, productRefund);
+        }
 
         // 未发货且退完剩余全部商品时自动退还运费；一旦发货，原发货运费锁定为不可退。
         boolean notShipped = Integer.valueOf(1).equals(order.getStatus()) && !shippingStarted;
@@ -484,23 +484,14 @@ public class ShopAfterSaleServiceImpl implements ShopAfterSaleService {
             return null;
         }
 
-        BigDecimal allocated = BigDecimal.ZERO;
-        for (int i = 0; i < refundItems.size(); i++) {
-            DmsShopAfterSaleItem item = refundItems.get(i);
-            if (order.getCouponClaimId() != null) continue;
-            BigDecimal allocation;
-            if (i == refundItems.size() - 1) {
-                allocation = productRefund.subtract(allocated).setScale(2, java.math.RoundingMode.HALF_UP);
-            } else if ("AMOUNT".equals(mode)) {
-                allocation = productRefund.multiply(nullToZero(item.getRefundAmount()))
-                        .divide(selectedGross, 2, java.math.RoundingMode.HALF_UP);
-            } else {
-                allocation = nullToZero(item.getRefundAmount()).multiply(productBase)
-                        .divide(grossOrderAmount, 2, java.math.RoundingMode.HALF_UP);
-                allocation = allocation.min(productRefund.subtract(allocated).max(BigDecimal.ZERO));
+        if (order.getCouponClaimId() == null) {
+            BigDecimal numerator = "AMOUNT".equals(mode) ? productRefund : productBase;
+            BigDecimal denominator = "AMOUNT".equals(mode) ? selectedGross : grossOrderAmount;
+            for (DmsShopAfterSaleItem item : refundItems) {
+                item.setRefundAmount(item.getRefundAmount().multiply(numerator)
+                        .divide(denominator, 2, java.math.RoundingMode.HALF_UP));
             }
-            item.setRefundAmount(allocation);
-            allocated = allocated.add(allocation);
+            balanceRefundLines(refundItems, productRefund);
         }
 
         DmsShopMember member = memberDao.selectByUserId(order.getUserId());
@@ -1196,6 +1187,17 @@ public class ShopAfterSaleServiceImpl implements ShopAfterSaleService {
             afterSaleTimelinePolicy.enrich(afterSale);
         }
         return afterSale;
+    }
+
+    // 非券订单逐行四舍五入。前几行最多用完本次商品款，末行只补剩余尾差。
+    private static void balanceRefundLines(List<DmsShopAfterSaleItem> lines, BigDecimal total) {
+        BigDecimal remaining = total;
+        for (int i = 0; i < lines.size(); i++) {
+            DmsShopAfterSaleItem line = lines.get(i);
+            BigDecimal amount = i == lines.size() - 1 ? remaining : line.getRefundAmount().min(remaining);
+            line.setRefundAmount(amount);
+            remaining = remaining.subtract(amount);
+        }
     }
 
     private BigDecimal nullToZero(BigDecimal value) {

@@ -27,7 +27,7 @@
       <section class="panel checkout-form-panel">
         <div class="panel-title-row">
           <h3>收货信息</h3>
-          <button type="button" class="paste-trigger" @click="showAddressPaste = !showAddressPaste">
+          <button type="button" class="paste-trigger" :disabled="!addressesLoaded || Boolean(addressesLoadError)" @click="showAddressPaste = !showAddressPaste">
             <ClipboardPaste :size="15" />
             {{ showAddressPaste ? '收起识别' : '粘贴识别' }}
           </button>
@@ -53,31 +53,35 @@
           <span>{{ addressesLoadError }}</span>
           <button class="ui-button--secondary" type="button" @click="fetchAddresses">重新加载地址</button>
         </div>
-        <div v-else-if="addresses.length && defaultAddress" class="checkout-address-summary">
+        <div v-else-if="selectedAddress" class="checkout-address-summary">
           <div class="checkout-address-copy">
-            <div class="addr-line1"><strong>{{ selectedAddress?.receiverName || defaultAddress.receiverName }}</strong><span>{{ selectedAddress?.receiverPhone || defaultAddress.receiverPhone }}</span></div>
-            <div class="addr-line2">{{ selectedAddress ? joinAddress(selectedAddress) : joinAddress(defaultAddress) }}</div>
+            <div class="addr-line1"><strong>{{ selectedAddress.receiverName }}</strong><span>{{ selectedAddress.receiverPhone }}</span></div>
+            <div class="addr-line2">{{ joinAddress(selectedAddress) }}</div>
           </div>
           <button type="button" class="address-switch" @click="addressPickerVisible = true">更换地址</button>
         </div>
-        <div v-else-if="addressesLoaded" class="checkout-address-empty">
+        <div v-else-if="addressesLoaded && !addresses.length && !addressesLoadError" class="checkout-address-empty">
           <div><strong>请选择收货地址</strong><span>下单前请先添加收货信息</span></div>
           <button type="button" class="address-switch" @click="addressPickerVisible = true">新增地址</button>
         </div>
+        <div v-else-if="editingAddress" class="checkout-address-empty">
+          <strong>请核对收货信息</strong>
+          <button type="button" class="address-switch" @click="addressPickerVisible = true">选择已存地址</button>
+        </div>
         <div class="form-grid checkout-form-grid">
-          <div v-if="addressesLoaded && !addresses.length && !addressesLoadError" class="form-item half-item">
+          <div v-if="editingAddress" class="form-item half-item">
             <label>收货人</label>
             <input v-model="form.receiverName" class="field" maxlength="30" placeholder="姓名" @input="form.addressId = null" />
           </div>
-          <div v-if="addressesLoaded && !addresses.length && !addressesLoadError" class="form-item half-item">
+          <div v-if="editingAddress" class="form-item half-item">
             <label>手机号</label>
             <input v-model="form.receiverPhone" class="field" inputmode="tel" maxlength="11" placeholder="11位手机号" @input="handleReceiverPhoneInput" />
           </div>
-          <div v-if="addressesLoaded && !addresses.length && !addressesLoadError" class="form-item full">
+          <div v-if="editingAddress" class="form-item full">
             <label>所在地区</label>
             <ChinaRegionSelect v-model="receiverRegion" @change="syncReceiverRegion" />
           </div>
-          <div v-if="addressesLoaded && !addresses.length && !addressesLoadError" class="form-item full">
+          <div v-if="editingAddress" class="form-item full">
             <label>详细地址</label>
             <textarea v-model="form.receiverDetailAddress" class="textarea" maxlength="200" placeholder="街道、小区、楼栋、门牌号" @input="form.addressId = null" style="min-height:58px"></textarea>
           </div>
@@ -155,8 +159,8 @@
           </div>
           <div class="sms-row">
             <input v-model="smsCode" class="field sms-input" placeholder="请输入验证码" maxlength="6" />
-            <button class="btn sms-btn" :disabled="smsCooldown > 0" @click="sendVerifyCode">
-              {{ smsCooldown > 0 ? `${smsCooldown}s` : '获取验证码' }}
+            <button class="btn sms-btn" :disabled="smsSending || smsCooldown > 0" @click="sendVerifyCode">
+              {{ smsCooldown > 0 ? `${smsCooldown}s` : (smsSending ? '发送中' : '获取验证码') }}
             </button>
           </div>
         </div>
@@ -348,8 +352,8 @@ const addressesLoading = ref(true)
 const addressesLoaded = ref(false)
 const addressesLoadError = ref('')
 const addressPickerVisible = ref(false)
-const defaultAddress = computed(() => addresses.value.find((item) => Number(item.isDefault) === 1) || addresses.value[0])
-const selectedAddress = computed(() => addresses.value.find((item) => String(item.id) === String(form.value.addressId)) || defaultAddress.value)
+const selectedAddress = computed(() => addresses.value.find((item) => String(item.id) === String(form.value.addressId)))
+const editingAddress = computed(() => addressesLoaded.value && !addressesLoadError.value && !selectedAddress.value)
 const displayConfig = ref({})
 const hasToken = ref(hasShopSession())
 const receiverRegion = ref([])
@@ -360,7 +364,10 @@ let quoteVersion=0,quotedPayload='',couponModeFromQuote=false
 const showAddressPaste = ref(false)
 const addressPasteText = ref('')
 const addressParseHint = ref('')
-const payAmount = computed(() => Number(quotedProductAmount.value ?? total.value ?? 0) + Number(freightAmount.value || 0) - Number(discountAmount.value || 0))
+const cents = amount => Math.round(Number(amount || 0) * 100)
+const payAmount = computed(() => (
+  cents(quotedProductAmount.value ?? total.value) + cents(freightAmount.value) - cents(discountAmount.value)
+) / 100)
 const walletSummary = ref({
   balance: 0,
   hasPaymentPassword: false,
@@ -411,11 +418,19 @@ const smsCode = ref('')
 // 支付渠道失败时保留已经创建的订单，重试只能继续支付原交易，不能再次生成订单。
 const pendingCheckoutId = ref(null)
 const pendingCheckoutDetailOrderId = ref(null)
+const currentMemberId = () => {
+  try { return String(JSON.parse(localStorage.getItem('shop_member') || 'null')?.id || '') }
+  catch { return '' }
+}
+const checkoutMemberId = currentMemberId()
+const memberChangedMessage = '账号已切换或退出，请刷新后重新结算'
+const checkoutIsCurrent = () => !disposed && checkoutMemberId === currentMemberId()
 const PENDING_CHECKOUT_STORAGE_KEY = 'pending_checkout_order'
 const persistPendingCheckout = () => {
   if (!pendingCheckoutId.value) return
   try {
     sessionStorage.setItem(PENDING_CHECKOUT_STORAGE_KEY, JSON.stringify({
+      memberId: checkoutMemberId,
       checkoutId: pendingCheckoutId.value,
       detailOrderId: pendingCheckoutDetailOrderId.value,
     }))
@@ -430,6 +445,10 @@ const restorePendingCheckout = () => {
   try {
     const value = JSON.parse(sessionStorage.getItem(PENDING_CHECKOUT_STORAGE_KEY) || 'null')
     if (!value?.checkoutId) return
+    if (!checkoutMemberId || value.memberId !== checkoutMemberId) {
+      clearPendingCheckoutStorage()
+      return
+    }
     pendingCheckoutId.value = value.checkoutId
     pendingCheckoutDetailOrderId.value = value.detailOrderId || value.checkoutId
   } catch {
@@ -437,6 +456,7 @@ const restorePendingCheckout = () => {
   }
 }
 const smsCooldown = ref(0)
+const smsSending = ref(false)
 
 // 支付密码弹窗
 const showPayDialog = ref(false)
@@ -504,6 +524,7 @@ const remarkKeydown = event => {
 
 const openAddressPage = (mode) => {
   sessionStorage.setItem('checkout_draft', JSON.stringify({
+    memberId: checkoutMemberId,
     form: {
       addressId: form.value.addressId,
       payType: form.value.payType,
@@ -534,15 +555,19 @@ const parsePastedAddress = async () => {
     addressParseHint.value = '没有识别到有效收货信息，请检查内容'
     return
   }
-  form.value.addressId = null
-  if (parsed.receiverName) form.value.receiverName = parsed.receiverName
-  if (parsed.receiverPhone) form.value.receiverPhone = parsed.receiverPhone
-  if (parsed.province) form.value.receiverProvince = parsed.province
-  if (parsed.city) form.value.receiverCity = parsed.city
-  if (parsed.district) form.value.receiverDistrict = parsed.district
-  if (parsed.detailAddress) form.value.receiverDetailAddress = parsed.detailAddress
+  // 一次识别对应一份完整的收件信息，缺失的字段交给用户核对补齐。
+  Object.assign(form.value, {
+    addressId: null,
+    receiverName: parsed.receiverName,
+    receiverPhone: parsed.receiverPhone,
+    receiverAddress: '',
+    receiverProvince: parsed.province,
+    receiverCity: parsed.city,
+    receiverDistrict: parsed.district,
+    receiverDetailAddress: parsed.detailAddress,
+  })
   receiverRegion.value = [parsed.province, parsed.city, parsed.district].filter(Boolean)
-  addressParseHint.value = foundFields >= 5 ? '已自动填入，请核对后提交' : '已识别部分信息，请补充并核对'
+  addressParseHint.value = foundFields === 6 ? '已自动填入，请核对后提交' : '已识别部分信息，请补充并核对'
   if (receiverRegion.value.length === 3 && form.value.receiverDetailAddress) await refreshFreight()
 }
 
@@ -581,8 +606,7 @@ const fetchAddresses = async () => {
     addressesLoaded.value = true
     try {
       const draft = JSON.parse(sessionStorage.getItem('checkout_draft') || 'null')
-      if (draft?.form) Object.assign(form.value, draft.form)
-      if (Array.isArray(draft?.receiverRegion)) receiverRegion.value = draft.receiverRegion
+      if (checkoutMemberId && draft?.memberId === checkoutMemberId && draft.form) Object.assign(form.value, draft.form)
       sessionStorage.removeItem('checkout_draft')
     } catch (_) {}
     const requestedId = route.query.addressId
@@ -591,6 +615,7 @@ const fetchAddresses = async () => {
       || addresses.value.find((item) => Number(item.isDefault) === 1)
       || addresses.value[0]
     if (preferredAddress) selectAddress(preferredAddress)
+    else form.value.addressId = null
   } catch (e) {
     addressesLoadError.value = e.message || '地址加载失败，请重新加载'
   } finally {
@@ -662,6 +687,7 @@ const fetchMemberPhone = async () => {
 }
 
 const validate = () => {
+  if (checkoutMemberId !== currentMemberId()) return memberChangedMessage
   if (!paymentOptions.value.some((option) => option.value === form.value.payType)) return '当前没有可用的在线支付方式，请联系商城客服'
   if (!form.value.receiverName) return '请填写收货人'
   if (form.value.receiverName.trim().length > 30) return '收货人不能超过30个字'
@@ -726,28 +752,17 @@ const refreshFreight = async () => {
 const chooseCoupon=async(id)=>{if(submitting.value||pendingCheckoutId.value)return;if(orderAttempted.value){showCheckoutError('订单提交结果待确认，请先到待支付订单查看');return}couponPickerVisible.value=false;selectedCouponClaimId.value=id;orderRequestKey.value='';await refreshFreight()}
 watch(()=>JSON.stringify(freightRequestData()),()=>{quoteVersion++;quoteReady.value=false;quotedPayload='';freightLoading.value=false},{flush:'sync'})
 
-// 检查是否需要短信验证
-const checkVerify = async () => {
-  try {
-    const res = await checkPaymentVerify(payAmount.value)
-    const data = res.data
-    verifyConfig.value = data
-    needSmsVerify.value = data.needVerify
-  } catch (e) {
-    // 配置获取失败，默认不需要验证
-    needSmsVerify.value = false
-  }
-}
-
 // 发送验证码
 const sendVerifyCode = async () => {
+  if (smsSending.value || smsCooldown.value > 0) return
   clearCheckoutError()
-  if (!await fetchMemberPhone()) {
-    showCheckoutError('账号绑定手机号不正确，请重新登录')
-    return
-  }
+  smsSending.value = true
   try {
+    if (!checkoutIsCurrent()) throw new Error(memberChangedMessage)
+    if (!await fetchMemberPhone()) throw new Error('账号绑定手机号不正确，请重新登录')
+    if (!checkoutIsCurrent()) throw new Error(memberChangedMessage)
     await sendPaymentSmsCode()
+    if (!checkoutIsCurrent()) return
     smsCooldown.value = 60
     window.clearInterval(paymentSmsTimer)
     paymentSmsTimer = window.setInterval(() => {
@@ -756,18 +771,21 @@ const sendVerifyCode = async () => {
     }, 1000)
   } catch (e) {
     showCheckoutError(e.message || '发送失败')
+  } finally {
+    smsSending.value = false
   }
 }
 
 const sendSetupPasswordCode = async () => {
+  if (setupCodeSending.value || setupSmsCountdown.value > 0) return
   setupPasswordError.value = ''
-  if (!await fetchMemberPhone()) {
-    setupPasswordError.value = '账号绑定手机号不正确，请重新登录'
-    return
-  }
   setupCodeSending.value = true
   try {
+    if (!checkoutIsCurrent()) throw new Error(memberChangedMessage)
+    if (!await fetchMemberPhone()) throw new Error('账号绑定手机号不正确，请重新登录')
+    if (!checkoutIsCurrent()) throw new Error(memberChangedMessage)
     await sendPaymentPasswordSmsCode()
+    if (!checkoutIsCurrent()) return
     setupSmsCountdown.value = 60
     window.clearInterval(setupSmsTimer)
     setupSmsTimer = window.setInterval(() => {
@@ -829,6 +847,11 @@ const deletePayDigit = () => {
 const setupPasswordAndPay = async () => {
   if (setupPasswordSubmitting.value || payPasswordSubmitting.value || submitting.value) return
   setupPasswordError.value = ''
+  if (!checkoutIsCurrent()) {
+    resetPayDialogState()
+    setupPasswordError.value = memberChangedMessage
+    return
+  }
   const setup = setupPasswordForm.value
   if (!setup.loginPassword) {
     setupPasswordError.value = '请输入当前登录密码'
@@ -854,6 +877,11 @@ const setupPasswordAndPay = async () => {
       smsCode: setup.smsCode,
       newPassword,
     })
+    if (!checkoutIsCurrent()) {
+      resetPayDialogState()
+      setupPasswordError.value = memberChangedMessage
+      return
+    }
     walletSummary.value = { ...walletSummary.value, hasPaymentPassword: true }
     payPasswordInput.value = newPassword
     setupPasswordForm.value = { loginPassword: '', smsCode: '', newPassword: '' }
@@ -952,6 +980,7 @@ const confirmPayWithPassword = async () => {
 }
 
 const ensurePendingOrder = async () => {
+  if (checkoutMemberId !== currentMemberId()) throw new Error(memberChangedMessage)
   if (pendingCheckoutId.value) {
     return {
       checkoutId: pendingCheckoutId.value,
@@ -984,6 +1013,7 @@ const ensurePendingOrder = async () => {
     if(canReviseRejectedOrder(error,previousAttempt)){orderAttempted.value=false;orderRequestKey.value=''}
     throw error
   }
+  if (checkoutMemberId !== currentMemberId()) throw new Error(memberChangedMessage)
   const checkoutId = res.data.checkoutId || res.data.order.id
   const detailOrderId = res.data.order.id
   const createdRows=res.data.childOrders?.length ? res.data.childOrders : [res.data]
@@ -1005,6 +1035,7 @@ const doSubmitOrder = async (paymentPassword) => {
   clearCheckoutError()
   try {
     const { checkoutId, detailOrderId } = await ensurePendingOrder()
+    if (!checkoutIsCurrent()) throw new Error(memberChangedMessage)
     if (paymentPassword) {
       // 余额支付
       if (!balancePaymentRequestKey.value) balancePaymentRequestKey.value = createIdempotencyKey('balance-pay')
@@ -1013,6 +1044,7 @@ const doSubmitOrder = async (paymentPassword) => {
     } else if (form.value.payType === 'ALIPAY') {
       // 支付宝支付：创建支付宝订单并跳转
       const alipayRes = await createAlipayOrder(checkoutId)
+      if (!checkoutIsCurrent()) throw new Error(memberChangedMessage)
       const payUrl = alipayRes.data?.payUrl
       if (payUrl) {
         // 仅重建支付宝官方网关表单，不执行服务端响应中的任意 HTML 或脚本。
@@ -1044,7 +1076,6 @@ onMounted(() => {
   fetchWallet()
   fetchAddresses()
   fetchMemberPhone()
-  checkVerify()
   fetchPayConfig()
   getBusinessConfig().then(res => {
     if (disposed) return

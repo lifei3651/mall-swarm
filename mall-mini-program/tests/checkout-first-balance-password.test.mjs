@@ -126,3 +126,17 @@ test('已有密码的余额结算保持直接落单；首次设置入口只属�
   assert.match(template, /设置前不会创建订单/)
   page.onHide()
 })
+
+test('结算弹窗打开后会话变化，旧页面不能发送短信或保存支付密码', async () => {
+  for (const action of ['sendPaymentSms', 'sendPasswordSetupCode', 'savePasswordSetup']) {
+    const { env, page } = readyCheckout()
+    await page.submit()
+    page.setData({ passwordSetupForm: { loginPassword: 'example', smsCode: '123456', newPassword: '654321', confirmPassword: '654321' } })
+    env.token('another-session')
+    await page[action]()
+    page.onHide()
+    page.onUnload()
+    assert.equal(env.calls.some(call => call.url.startsWith('/sms/') || call.url === '/shop/wallet/payment-password'), false)
+    assert.equal(page.data.passwordSetupForm.loginPassword, '')
+  }
+})

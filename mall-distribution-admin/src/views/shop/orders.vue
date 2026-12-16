@@ -229,10 +229,10 @@
                 <template v-else-if="activeAfterSale(row)">
                   <el-button v-if="canRefundUnshippedWithoutReturn(row)" type="primary" link @click.stop="refundUnshippedWithoutReturn(row)">平台直接退款</el-button>
                   <el-tag v-else-if="Number(activeAfterSale(row).status) === 4" type="warning">等待客户寄回</el-tag>
-                  <el-button v-else-if="canHandleAfterSale && canMerchantFulfill(row) && Number(activeAfterSale(row).status) === 5" type="success" link @click.stop="confirmReturnReceived(activeAfterSale(row))">
+                  <el-button v-else-if="canHandleAfterSale && canMerchantFulfill(row) && Number(activeAfterSale(row).status) === 5" type="success" link :loading="receivingReturns.has(String(activeAfterSale(row).id))" @click.stop="confirmReturnReceived(activeAfterSale(row))">
                     {{ Number(activeAfterSale(row).applyType) === 3 ? '确认收到换货退件' : '确认退货并退款' }}
                   </el-button>
-                  <el-button v-else-if="canHandleAfterSale && canMerchantFulfill(row) && Number(activeAfterSale(row).status) === 6" type="warning" link @click.stop="confirmReturnReceived(activeAfterSale(row))">
+                  <el-button v-else-if="canHandleAfterSale && canMerchantFulfill(row) && Number(activeAfterSale(row).status) === 6" type="warning" link :loading="receivingReturns.has(String(activeAfterSale(row).id))" @click.stop="confirmReturnReceived(activeAfterSale(row))">
                     重试渠道退款
                   </el-button>
                   <el-button v-else-if="canHandleAfterSale && canMerchantFulfill(row) && Number(activeAfterSale(row).status) === 7" type="primary" link @click.stop="openExchangeShipment(activeAfterSale(row))">
@@ -340,8 +340,8 @@
       </div>
     </el-dialog>
 
-    <el-dialog v-model="shipDialogVisible" :title="currentOrder?.order?.status === 2 ? '添加物流包裹' : '订单发货'" class="admin-operation-dialog admin-operation-dialog--form">
-      <el-form :model="shipForm" label-width="92px">
+    <el-dialog v-model="shipDialogVisible" :show-close="!shipSubmitting" :close-on-click-modal="!shipSubmitting" :close-on-press-escape="!shipSubmitting" :title="currentOrder?.order?.status === 2 ? '添加物流包裹' : '订单发货'" class="admin-operation-dialog admin-operation-dialog--form">
+      <el-form :model="shipForm" :disabled="shipSubmitting" label-width="92px">
         <el-form-item label="订单号">
           <el-input :model-value="currentOrder?.order?.orderNo" disabled />
         </el-form-item>
@@ -385,7 +385,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="物流单号" required>
-          <el-input v-model="shipForm.deliveryNo" />
+          <el-input v-model.trim="shipForm.deliveryNo" />
         </el-form-item>
         </template>
         <template v-else>
@@ -456,7 +456,7 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="shipDialogVisible = false">取消</el-button>
+        <el-button :disabled="shipSubmitting" @click="shipDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="shipSubmitting" @click="submitShip">
           {{ shipMode === 'WECHAT_EXPRESS' ? '微信生成运单并发货' : (currentOrder?.order?.status === 2 ? '确认添加' : '确认发货') }}
         </el-button>
@@ -538,7 +538,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="exchangeShipmentDialogVisible" title="发出换货商品" class="admin-operation-dialog admin-operation-dialog--compact" destroy-on-close>
+    <el-dialog v-model="exchangeShipmentDialogVisible" :show-close="!exchangeShipmentLoading" :close-on-click-modal="!exchangeShipmentLoading" :close-on-press-escape="!exchangeShipmentLoading" title="发出换货商品" class="admin-operation-dialog admin-operation-dialog--compact" destroy-on-close>
       <el-alert
         title="仅发出原订单同规格商品"
         description="本次会扣减对应商品和规格的可售库存，但不会增加销量，也不会退款或重算原订单奖金。客户寄回的商品不会自动计入可售库存。"
@@ -547,7 +547,7 @@
         show-icon
         class="after-sale-action-alert"
       />
-      <el-form :model="exchangeShipmentForm" label-width="92px">
+      <el-form :model="exchangeShipmentForm" :disabled="exchangeShipmentLoading" label-width="92px">
         <el-form-item label="售后号">
           <el-input :model-value="currentAfterSale?.afterSaleNo" disabled />
         </el-form-item>
@@ -564,7 +564,7 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="exchangeShipmentDialogVisible = false">取消</el-button>
+        <el-button :disabled="exchangeShipmentLoading" @click="exchangeShipmentDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="exchangeShipmentLoading" @click="submitExchangeShipment">确认发出</el-button>
       </template>
     </el-dialog>
@@ -633,7 +633,9 @@
     </el-dialog>
 
     <el-dialog v-model="bonusDialogVisible" title="订单奖金去向" width="1180px" destroy-on-close>
-      <div v-loading="bonusLoading">
+      <p v-if="bonusLoading" role="status">正在查询订单奖金…</p>
+      <el-alert v-else-if="bonusLoadFailed" title="奖金信息加载失败，请重新打开核对" type="warning" :closable="false" />
+      <div v-else>
         <el-descriptions :column="4" border class="bonus-summary">
           <el-descriptions-item label="订单编号">{{ bonusOrder.orderNo || '-' }}</el-descriptions-item>
           <el-descriptions-item label="下单登录账号">{{ bonusOrder.memberAccount || '-' }}</el-descriptions-item>
@@ -807,7 +809,7 @@
 
 <script setup>
 import ReturnAddressCheck from './ReturnAddressCheck.vue'
-import { couponRefundPreview } from '@/utils/couponAmounts'
+import { couponRefundPreview, proportionalRefundPreview } from '@/utils/couponAmounts'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -895,6 +897,7 @@ const shipmentResultVisible = ref(false)
 const shipmentResult = ref({ success: false, totalRows: 0, shippedCount: 0, skippedCount: 0, failedCount: 0, errors: [] })
 const auditDialogVisible = ref(false)
 const auditSubmitting = ref(false)
+const receivingReturns = ref(new Set())
 const manualRefundDialogVisible = ref(false)
 const manualRefundLoading = ref(false)
 const exchangeShipmentDialogVisible = ref(false)
@@ -904,6 +907,8 @@ const serviceRemarkLoading = ref(false)
 const serviceRemarkForm = ref('')
 const bonusDialogVisible = ref(false)
 const bonusLoading = ref(false)
+const bonusLoadFailed = ref(false)
+let bonusRequest = 0
 const bonusFinance = ref({})
 const bonusOrder = ref({ orderNo: '', memberAccount: '' })
 const bonusAuditSections = ref([])
@@ -1100,25 +1105,25 @@ const manualRefundRemainingAmount = computed(() => {
 })
 const manualRefundEstimate = computed(() => {
   if (!currentOrder.value || manualRefundForm.value.refundMode !== 'QUANTITY') return 0
-  if (currentOrder.value.order?.couponClaimId) return couponRefundPreview(currentOrder.value.items,
-    (currentOrder.value.items || []).map(i=>({orderItemId:i.id,quantity:Math.min(remainingRefundQuantity(currentOrder.value,i),Number(manualRefundForm.value.items?.[i.id]||0))})),currentOrder.value.afterSales)
-  const productBase = Math.max(0, Number(currentOrder.value.order?.totalAmount || 0) - Number(currentOrder.value.order?.discountAmount || 0))
-  const grossTotal = (currentOrder.value.items || []).reduce((sum, item) => sum + Number(item.totalAmount || 0), 0)
-  if (!productBase || !grossTotal || !selectedRefundQuantity.value) return 0
-  const selectedGross = (currentOrder.value.items || []).reduce((sum, item) => {
-    const quantity = Math.min(remainingRefundQuantity(currentOrder.value, item), Number(manualRefundForm.value.items?.[item.id] || 0))
-    return sum + Number(item.totalAmount || 0) * quantity / Math.max(1, Number(item.quantity || 0))
-  }, 0)
-  const totalRemaining = (currentOrder.value.items || []).reduce((sum, item) => sum + remainingRefundQuantity(currentOrder.value, item), 0)
-  const remainingAmount = manualRefundRemainingAmount.value
-  return selectedRefundQuantity.value === totalRemaining
-    ? remainingAmount
-    : Math.min(remainingAmount, selectedGross * productBase / grossTotal)
+  const row = currentOrder.value
+  const items = row.items || []
+  const selected = items.map(item => ({
+    orderItemId: item.id,
+    quantity: Math.min(remainingRefundQuantity(row, item), Number(manualRefundForm.value.items?.[item.id] || 0)),
+  })).filter(item => item.quantity > 0)
+  if (row.order?.couponClaimId) return couponRefundPreview(items, selected, row.afterSales)
+  const productBase = Number(row.order?.totalAmount || 0) - Number(row.order?.discountAmount || 0)
+  const totalRemaining = items.reduce((sum, item) => sum + remainingRefundQuantity(row, item), 0)
+  return proportionalRefundPreview(items, selected, productBase, manualRefundRemainingAmount.value,
+    selectedRefundQuantity.value === totalRemaining)
 })
 
+let orderRequest = 0
 const fetchOrders = async () => {
+  const request = ++orderRequest
   const validation = validateSearchKeyword(query.value.keyword, { label: '订单关键词' })
   if (!validation.valid) {
+    orderLoading.value = false
     orders.value = []
     pagination.value.total = 0
     orderSearchFeedback.value = validation.message
@@ -1138,10 +1143,17 @@ const fetchOrders = async () => {
       pageNum: pagination.value.page,
       pageSize: pagination.value.size,
     })
+    if (request !== orderRequest) return
     orders.value = res.data?.list || []
     pagination.value.total = res.data?.total || 0
+  } catch {
+    if (request !== orderRequest) return
+    orders.value = []
+    pagination.value.total = 0
+    orderSearchFeedback.value = '订单加载失败，请重新查询'
+    orderEmptyText.value = '当前筛选结果暂不可用'
   } finally {
-    orderLoading.value = false
+    if (request === orderRequest) orderLoading.value = false
   }
 }
 
@@ -1157,16 +1169,21 @@ const applyWorkSummary = (summary, refreshQueue = false) => {
   }
 }
 
+let summaryRequest = 0
 const fetchWorkSummary = async () => {
+  const request = ++summaryRequest
   try {
     const res = await getAdminOrderWorkSummary()
-    applyWorkSummary(res.data)
+    if (request === summaryRequest) applyWorkSummary(res.data)
   } catch {
     // 数字提醒读取失败不阻断订单处理，下一轮自动刷新会再次尝试。
   }
 }
 
-const handleWorkSummaryUpdate = (event) => applyWorkSummary(event.detail, true)
+const handleWorkSummaryUpdate = (event) => {
+  summaryRequest++
+  applyWorkSummary(event.detail, true)
+}
 const handleRealtimeOrderChange = () => fetchOrders()
 
 const handleOrderSearch = () => {
@@ -1257,17 +1274,19 @@ const saveLogisticsPreference = async () => {
 }
 
 const handleShipmentImport = async ({ file }) => {
-  try {
-    await ElMessageBox.confirm(
-      `确认导入“${file.name}”吗？此操作只为现有且可发货的订单录入物流，不会新建订单；不可发货的行会跳过并列出原因。`,
-      '导入物流并发货',
-      { type: 'warning', confirmButtonText: '确认导入', cancelButtonText: '取消' },
-    )
-  } catch (action) {
-    return
-  }
+  if (importLoading.value) return
   importLoading.value = true
   try {
+    try {
+      await ElMessageBox.confirm(
+        `确认导入“${file.name}”吗？此操作只为现有且可发货的订单录入物流，不会新建订单；不可发货的行会跳过并列出原因。`,
+        '导入物流并发货',
+        { type: 'warning', confirmButtonText: '确认导入', cancelButtonText: '取消' },
+      )
+    } catch (action) {
+      if (action === 'cancel' || action === 'close') return
+      throw action
+    }
     const response = await importOrderShipments(file)
     shipmentResult.value = response.data || {}
     shipmentResultVisible.value = true
@@ -1285,9 +1304,12 @@ const newExpressRequestKey = () => {
 }
 
 const loadWechatExpressOptions = async () => {
+  const form = wechatExpressForm.value
+  wechatExpressOptions.value = { configured: false, message: '', accounts: [] }
   wechatExpressLoading.value = true
   try {
     const response = await getWechatExpressOptions()
+    if (form !== wechatExpressForm.value) return
     wechatExpressOptions.value = response.data || { configured: false, message: '', accounts: [] }
     const first = (wechatExpressOptions.value.accounts || [])
       .findIndex((item) => Number(item.statusCode) === 0 && item.serviceTypes?.length)
@@ -1296,9 +1318,10 @@ const loadWechatExpressOptions = async () => {
       handleWechatExpressAccountChange(first)
     }
   } catch {
+    if (form !== wechatExpressForm.value) return
     wechatExpressOptions.value = { configured: false, message: '暂时无法读取微信快递账号，请稍后重试', accounts: [] }
   } finally {
-    wechatExpressLoading.value = false
+    if (form === wechatExpressForm.value) wechatExpressLoading.value = false
   }
 }
 
@@ -1325,6 +1348,7 @@ const downloadWechatExpressLabel = (base64, deliveryNo) => {
 }
 
 const openShip = (row) => {
+  if (shipSubmitting.value) return
   currentOrder.value = row
   shipMode.value = 'MANUAL'
   shipForm.value = {
@@ -1418,6 +1442,8 @@ const cancelWechatShipment = async (row, shipment) => {
 const openBonusFlows = async (orderId, orderNo, memberAccount) => {
   if (!canReadOrderFinance.value) return
   if (!orderId) return ElMessage.warning('订单信息不完整，无法查询奖金去向')
+  const request = ++bonusRequest
+  bonusLoadFailed.value = false
   bonusOrder.value = { orderNo, memberAccount }
   bonusFinance.value = {}
   bonusAuditSections.value = []
@@ -1425,9 +1451,13 @@ const openBonusFlows = async (orderId, orderNo, memberAccount) => {
   bonusLoading.value = true
   try {
     const res = await getOrderFinance(orderId)
-    bonusFinance.value = res.data || {}
+    if (request !== bonusRequest) return
+    if (res.data) bonusFinance.value = res.data
+    else bonusLoadFailed.value = true
+  } catch {
+    if (request === bonusRequest) bonusLoadFailed.value = true
   } finally {
-    bonusLoading.value = false
+    if (request === bonusRequest) bonusLoading.value = false
   }
 }
 
@@ -1447,17 +1477,22 @@ const handleOrderMoreCommand = (command, row) => {
 }
 
 const submitShip = async () => {
-  if (!Number.isInteger(shipForm.value.shipmentQuantity) || shipForm.value.shipmentQuantity <= 0) {
+  if (shipSubmitting.value || !shipDialogVisible.value) return
+  const target = currentOrder.value
+  const { shipmentQuantity } = shipForm.value
+  if (!Number.isInteger(shipmentQuantity) || shipmentQuantity <= 0 || shipmentQuantity > remainingShipmentQuantity(target)) {
     return ElMessage.warning('请填写正确的发货数量')
   }
   shipSubmitting.value = true
   try {
     if (shipMode.value === 'MANUAL') {
-      if (!shipForm.value.deliveryCompany || !shipForm.value.deliveryNo) {
-        return ElMessage.warning('请填写物流公司和物流单号')
+      const deliveryCompany = shipForm.value.deliveryCompany?.trim()
+      const deliveryNo = shipForm.value.deliveryNo?.trim()
+      if (!deliveryCompany || !/^[A-Za-z0-9_-]{4,64}$/.test(deliveryNo || '')) {
+        return ElMessage.warning('请选择物流公司，并填写4至64位字母、数字、下划线或短横线组成的物流单号')
       }
-      await shipShopOrder(currentOrder.value.order.id, shipForm.value)
-      ElMessage.success(currentOrder.value.order.status === 2 ? '物流包裹已添加' : '发货成功')
+      await shipShopOrder(target.order.id, { deliveryCompany, deliveryNo, shipmentQuantity })
+      ElMessage.success(target.order.status === 2 ? '物流包裹已添加' : '发货成功')
     } else {
       const account = selectedWechatExpressAccount.value
       if (!wechatExpressOptions.value.configured || !account || wechatExpressForm.value.serviceType === null) {
@@ -1466,12 +1501,12 @@ const submitShip = async () => {
       if (account.deliveryId === 'SF' && !wechatExpressForm.value.expectedPickupTime) {
         return ElMessage.warning('顺丰下单必须选择上门揽件时间')
       }
-      const response = await createWechatExpressOrder(currentOrder.value.order.id, {
+      const response = await createWechatExpressOrder(target.order.id, {
         requestKey: wechatExpressForm.value.requestKey,
         deliveryId: account.deliveryId,
         bizId: account.bizId,
         serviceType: wechatExpressForm.value.serviceType,
-        shipmentQuantity: shipForm.value.shipmentQuantity,
+        shipmentQuantity,
         packageCount: wechatExpressForm.value.packageCount,
         weight: wechatExpressForm.value.weight,
         packageLength: wechatExpressForm.value.packageLength,
@@ -1600,6 +1635,19 @@ const submitAudit = async () => {
 }
 
 const confirmReturnReceived = async (sale) => {
+  const saleId = String(sale.id)
+  if (receivingReturns.value.has(saleId)) return
+  receivingReturns.value.add(saleId)
+  try {
+    await processReturnReceipt(sale)
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') throw error
+  } finally {
+    receivingReturns.value.delete(saleId)
+  }
+}
+
+const processReturnReceipt = async (sale) => {
   const retrying = Number(sale?.status) === 6
   const exchange = Number(sale?.applyType) === 3
   const { value: auditRemark } = await ElMessageBox.prompt(
@@ -1647,13 +1695,14 @@ const refundUnshippedWithoutReturn = async (row) => {
 }
 
 const openExchangeShipment = (sale) => {
-  if (auditSubmitting.value) return
+  if (auditSubmitting.value || exchangeShipmentLoading.value) return
   currentAfterSale.value = sale
   exchangeShipmentForm.value = { deliveryCompany: defaultLogisticsCompany.value, deliveryNo: '' }
   exchangeShipmentDialogVisible.value = true
 }
 
 const submitExchangeShipment = async () => {
+  if (exchangeShipmentLoading.value || !exchangeShipmentDialogVisible.value) return
   const deliveryCompany = exchangeShipmentForm.value.deliveryCompany?.trim()
   const deliveryNo = exchangeShipmentForm.value.deliveryNo?.trim()
   if (!deliveryCompany || !/^[A-Za-z0-9_-]{4,64}$/.test(deliveryNo || '')) {
@@ -1680,6 +1729,9 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  bonusRequest++
+  orderRequest++
+  summaryRequest++
   window.removeEventListener('admin-order-work-summary', handleWorkSummaryUpdate)
   window.removeEventListener('admin-order-changed', handleRealtimeOrderChange)
 })

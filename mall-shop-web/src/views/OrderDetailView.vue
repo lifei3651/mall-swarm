@@ -498,7 +498,7 @@
 </template>
 
 <script setup>
-import { couponRefundPreview } from '@/utils/couponAmounts'
+import { couponRefundPreview, proportionalRefundPreview } from '@/utils/couponAmounts'
 import { refundedQuantity, partialRefundSummary, partialRefundTitle } from '@/utils/orderItemRefunds'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -779,16 +779,8 @@ const approvedProductRefund = computed(() => afterSales.value
 const productBase = computed(() => Math.max(0, Number(order.value?.totalAmount || 0) - Number(order.value?.discountAmount || 0)))
 const estimatedProductRefund = computed(() => {
   if (order.value?.couponClaimId) return couponRefundPreview(detail.value.items, selectedRefundItems.value, afterSales.value)
-  const remainingAmount = Math.max(0, productBase.value - approvedProductRefund.value)
-  if (refundAllRemaining.value) return remainingAmount
-  const grossTotal = (detail.value.items || []).reduce((sum, item) => sum + Number(item.totalAmount || 0), 0)
-  if (!grossTotal) return 0
-  const amount = selectedRefundItems.value.reduce((sum, selected) => {
-    const item = (detail.value.items || []).find((line) => line.id === selected.orderItemId)
-    if (!item || !item.quantity) return sum
-    return sum + Number(item.totalAmount || 0) * selected.quantity / Number(item.quantity)
-  }, 0) * productBase.value / grossTotal
-  return Math.min(remainingAmount, amount)
+  return proportionalRefundPreview(detail.value.items || [], selectedRefundItems.value, productBase.value,
+    productBase.value - approvedProductRefund.value, refundAllRemaining.value)
 })
 const notShipped = computed(() => order.value?.status === 1 && !order.value?.deliveryTime
   && !order.value?.deliveryNo && !shipments.value.length)

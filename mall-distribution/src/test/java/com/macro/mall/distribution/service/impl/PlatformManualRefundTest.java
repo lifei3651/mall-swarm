@@ -44,6 +44,19 @@ class PlatformManualRefundTest {
   DmsFinanceRefund refund(String no,String amount){var f=new DmsFinanceRefund();f.setRefundNo(no);f.setRefundAmount(new BigDecimal(amount));return f;}
   DmsShopAfterSale sale(String no,String amount){var f=new DmsShopAfterSale();f.setStatus(1);f.setApplyType(4);f.setAfterSaleNo(no);f.setRefundAmount(new BigDecimal(amount));return f;}
  }
+ @Test void manualAmountSplitCannotOverdrawTheRemainingCents() {
+  var f = new Fixture();
+  f.order.setPayAmount(new BigDecimal("0.04"));
+  f.order.setTotalAmount(new BigDecimal("0.04"));
+  var items = RefundQuantityBoundaryTest.fourEqualLines(2L);
+  var lines = (DmsShopOrderItemDao) ReflectionTestUtils.getField(f.service, "orderItemDao");
+  when(lines.selectByOrderId(2L)).thenReturn(items);
+  f.dto.setItems(items.stream().map(item -> RefundQuantityBoundaryTest.line(item.getId(), 1)).toList());
+  f.dto.setRefundMode("AMOUNT");
+  f.dto.setProductRefundAmount(new BigDecimal("0.02"));
+  f.service.manualRefund(2L, f.dto);
+  RefundQuantityBoundaryTest.assertTwoCentAllocation(f.items);
+ }
  @Test void paidExpiredCompletedAndClosedOrdersRemainEligibleAndAudited(){
   for(int state:List.of(0,1,2,3,4)){Fixture f=new Fixture();f.order.setStatus(state);assertEquals(6,f.service.manualRefund(2L,f.dto).getStatus());
    var inserted=org.mockito.ArgumentCaptor.forClass(DmsShopAfterSale.class);verify(f.sales).insert(inserted.capture());assertEquals(new BigDecimal("50.00"),inserted.getValue().getRefundAmount());

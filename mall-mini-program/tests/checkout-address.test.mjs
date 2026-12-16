@@ -15,7 +15,7 @@ const deferred = () => {
   return { promise, resolve, reject }
 }
 
-function harness(name, { respond, loggedIn = true, selected = goods, stack = [] } = {}) {
+function harness(name, { respond, loggedIn = true, token = 'test-session', selected = goods, stack = [] } = {}) {
   let definition, cleared = 0
   const calls = [], nav = [], modals = [], toasts = [], loginChecks = [], timers = []
   const wx = {
@@ -31,7 +31,7 @@ function harness(name, { respond, loggedIn = true, selected = goods, stack = [] 
     '../../utils/address-parser': require('../utils/address-parser'),
     '../../utils/request': async (options) => { calls.push(plain(options)); return respond ? respond(options) : undefined },
     '../../utils/cart': { selected: () => selected, directItems: () => selected, clearDirectCheckout() {}, removeMany: () => { cleared++ } },
-    '../../utils/session': { getToken: () => loggedIn ? 'test-session' : '' },
+    '../../utils/session': { getToken: () => loggedIn ? token : '' },
     '../../utils/wechat-address': { choose: async () => { throw new Error('请显式配置地址导入测试') } },
     '../../utils/catalog': { refresh: async (rows) => rows },
     '../../utils/balance-mode': require('../utils/balance-mode'),
@@ -56,7 +56,7 @@ function harness(name, { respond, loggedIn = true, selected = goods, stack = [] 
     }
   } }
   return { page, calls, nav, modals, toasts, loginChecks, timers, cleared: () => cleared,
-    setLoggedIn: (value) => { loggedIn = value } }
+    setLoggedIn: (value) => { loggedIn = value }, setToken: (value) => { token = value } }
 }
 
 function checkoutRespond({ addresses = [address()], quote = { productAmount: '24.00', freightAmount: '6.00', payAmount: '30.00' }, needVerify = false } = {}) {
@@ -173,6 +173,83 @@ test('本次选择的非默认地址优先，下一次回显仍保留，删除�
   addresses = [address()]
   await h.page.load()
   assert.equal(h.page.data.address.id, address().id)
+})
+
+test('换地址后加载失败，切换余额支付不能使用旧地址重新报价下单，重试仍使用新选择', async () => {
+  const selected = address('23', 0)
+  let fail = false
+  const h = harness('checkout', { respond: (options) => {
+    if (options.url === '/shop/addresses' && fail) throw new Error('地址刷新失败')
+    return checkoutRespond({ addresses: [address(), selected] })(options)
+  } })
+  h.page.onLoad()
+  await h.page.onShow()
+  assert.equal(h.page.data.balanceAvailable, true)
+  h.page.onHide()
+  h.page.acceptSelectedAddress(selected)
+  fail = true
+  await h.page.onShow()
+  assert.equal(h.page.data.loadError, '地址刷新失败')
+  await h.page.selectPayType({ currentTarget: { dataset: { type: 'BALANCE' } } })
+  await h.page.submit()
+  assert.deepEqual(h.calls.filter(c => c.url.endsWith('freight-quote')).map(c => c.data.addressId), [address().id])
+  assert.equal(h.calls.some(c => c.url === '/shop/orders'), false)
+  assert.equal(h.page.data.address, null)
+  assert.equal(h.page.data.balanceSummary, null)
+  fail = false
+  await h.page.retryQuote()
+  assert.equal(h.page.data.quoteReady, true)
+  assert.equal(h.page.data.address.id, selected.id)
+  assert.equal(h.calls.findLast(c => c.url.endsWith('freight-quote')).data.addressId, selected.id)
+})
+
+test('换号返回结算不沿用上个账号的备注、选券和支付方式', async () => {
+  const h = harness('checkout', { respond: (options) => {
+    if (options.url === '/shop/business-config') return { couponEnabled: 1, balanceTransactionsEnabled: 1 }
+    return checkoutRespond()(options)
+  } })
+  h.page.onLoad()
+  await h.page.onShow()
+  h.page.setData({ remark: '原收件人留言', couponClaimId: '91', payType: 'BALANCE', smsCooldown: 42 })
+  h.page.onHide()
+  h.setToken('second-session')
+  await h.page.onShow()
+  const quote = h.calls.findLast(c => c.url.endsWith('freight-quote'))
+  assert.equal(quote.data.couponClaimId, undefined)
+  assert.equal(quote.data.payType, 'WECHAT')
+  assert.equal(h.page.data.smsCooldown, 0)
+  assert.equal(h.page.data.remark, '')
+  assert.equal(h.page.data.quoteReady, true)
+})
+
+test('报价完成后登录会话变化，旧页不能提交订单', async () => {
+  let addresses = [address()]
+  const h = harness('checkout', { respond: (options) => checkoutRespond({ addresses })(options) })
+  h.page.onLoad()
+  await h.page.onShow()
+  addresses = [address('37')]
+  h.setToken('second-session')
+  await h.page.submit()
+  assert.equal(h.calls.some(c => c.url === '/shop/orders'), false)
+  assert.equal(h.page.data.address.id, '37')
+  assert.deepEqual(h.calls.filter(c => c.url.endsWith('freight-quote')).map(c => c.data.addressId), [address().id, '37'])
+})
+
+test('报价中登录失效，清空收货信息和余额并重新要求登录', async () => {
+  const expired = deferred()
+  const h = harness('checkout', { respond: (options) =>
+    options.url === '/payment/checkVerify' ? expired.promise : checkoutRespond()(options) })
+  h.page.onLoad()
+  const loading = h.page.onShow()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(h.page.data.address.id, address().id)
+  h.setLoggedIn(false)
+  expired.reject(new Error('登录已过期'))
+  await loading
+  assert.equal(h.page.data.quoteReady, false)
+  assert.equal(h.page.data.address, null)
+  assert.equal(h.page.data.balanceSummary, null)
+  assert.equal(h.loginChecks.length, 2)
 })
 
 test('报价失败保持应付待确认，禁止创建订单并提供重新计算', async () => {
