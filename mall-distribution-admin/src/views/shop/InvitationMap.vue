@@ -20,7 +20,15 @@
     </div>
     <el-alert v-if="warning" :title="warning" type="warning" :closable="false" show-icon />
     <div class="map-tools">
-      <span>点 ＋ 展开直推，点 − 收起。拖动空白处移动。</span>
+      <div class="map-directions" role="group" aria-label="关系图方向">
+        <button type="button" :aria-pressed="direction === 'down'" @click="direction = 'down'">
+          <el-icon><Bottom /></el-icon>从上往下
+        </button>
+        <button type="button" :aria-pressed="direction === 'right'" @click="direction = 'right'">
+          <el-icon><Right /></el-icon>从左往右
+        </button>
+      </div>
+      <span class="map-hint">点 ＋ 展开直推，点 − 收起，拖动空白处移动</span>
       <div class="zoom">
         <button type="button" aria-label="缩小关系图" :disabled="zoom <= 60" @click="scale(-10)"><el-icon><ZoomOut /></el-icon></button>
         <button type="button" aria-label="恢复原始大小" @click="scale(100 - zoom)">{{ zoom }}%</button>
@@ -28,7 +36,7 @@
         <button type="button" @click="center(root)"><el-icon><Aim /></el-icon>回到中心</button>
       </div>
     </div>
-    <div ref="viewport" class="map-viewport" aria-label="邀请关系，可拖动或滚动" tabindex="0"
+    <div ref="viewport" class="map-viewport" :class="{ vertical: direction === 'down' }" aria-label="邀请关系，可拖动或滚动" tabindex="0"
       @pointerdown="startPan" @pointermove="pan" @lostpointercapture="drag = null">
       <div class="map-sheet" :style="{ width: layout.width * ratio + 'px', height: layout.height * ratio + 'px' }">
         <div class="map-world" :style="{ width: layout.width + 'px', height: layout.height + 'px', transform: 'scale(' + ratio + ')' }">
@@ -38,9 +46,9 @@
           <article v-for="{ branch, x, y, height, paged, pages } in layout.nodes" :key="branch.person.id"
             class="map-card" :class="{ focal: branch === root, opened: branch.rows }"
             :data-id="branch.person.id" :aria-busy="!!branch.pending"
-            :style="{ left: x + 'px', top: y + 'px', width: cardWidth + 'px', height: height + 'px' }">
+            :style="{ left: x + 'px', top: y + 'px', width: layout.cardWidth + 'px', height: height + 'px' }">
             <div class="card-head">
-              <span class="avatar" aria-hidden="true">{{ Array.from(nameOf(branch.person))[0] }}</span>
+              <span v-if="direction === 'right'" class="avatar" aria-hidden="true">{{ Array.from(nameOf(branch.person))[0] }}</span>
               <div class="who">
                 <button type="button" class="card-name" :title="nameOf(branch.person)" @click="focus(branch.person)">
                   {{ nameOf(branch.person) }}
@@ -67,8 +75,8 @@
             <div v-else-if="paged" class="page-line">
               <button type="button" aria-label="上一页直推" :disabled="branch.page <= 1 || !!branch.pending"
                 @click="expand(branch, branch.page - 1)"><el-icon><ArrowLeft /></el-icon></button>
-              <label>第 <input aria-label="直推页码" :value="branch.page" inputmode="numeric" :disabled="!!branch.pending"
-                @change="jump(branch, $event.target, pages)" @keydown.enter="$event.target.blur()"> / {{ pages }} 页</label>
+              <label><span v-if="direction === 'right'">第 </span><input aria-label="直推页码" :value="branch.page" inputmode="numeric" :disabled="!!branch.pending"
+                @change="jump(branch, $event.target, pages)" @keydown.enter="$event.target.blur()"> / {{ pages }}<span v-if="direction === 'right'"> 页</span></label>
               <button type="button" aria-label="下一页直推" :disabled="branch.page >= pages || !!branch.pending"
                 @click="expand(branch, branch.page + 1)"><el-icon><ArrowRight /></el-icon></button>
             </div>
@@ -84,13 +92,14 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive } from 'vue'
-import { Aim, ArrowLeft, ArrowRight, Loading, ZoomIn, ZoomOut } from '@element-plus/icons-vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, watch } from 'vue'
+import { Aim, ArrowLeft, ArrowRight, Bottom, Loading, Right, ZoomIn, ZoomOut } from '@element-plus/icons-vue'
 import { branchSize, fetchInvitationPage, formatCount, nameOf } from '@/utils/invitationPath'
-import { cardWidth, layoutBranches, twoColumnWidth } from '@/utils/invitationLayout'
+import { layoutBranches } from '@/utils/invitationLayout'
 
 const props = defineProps({ result: { type: Object, required: true } })
 const emit = defineEmits(['visit', 'locate', 'page'])
+const direction = defineModel('direction', { type: String, default: 'down' })
 const viewport = ref(null)
 const zoom = ref(100)
 const ratio = computed(() => zoom.value / 100)
@@ -105,7 +114,8 @@ function apply(branch, data) {
 }
 const root = makeBranch(props.result.member)
 apply(root, props.result)
-const layout = computed(() => layoutBranches(root, branchSize))
+let anchor = root
+const layout = computed(() => layoutBranches(root, branchSize, direction.value))
 const warning = computed(() => layout.value.repeated ? '发现重复会员，已停止展开重复路径，请核对邀请关系。'
   : layout.value.nodes.find(n => n.branch.warning)?.branch.warning)
 const focus = person => {
@@ -156,11 +166,18 @@ async function center(branch) {
   const el = viewport.value
   const node = layout.value.nodes.find(n => n.branch === branch)
   if (!el || !node) return
-  const first = node.children[0]
-  const right = (first || node).x + cardWidth + 24
-  el.scrollLeft = Math.min((node.x - 22) * ratio.value, right * ratio.value - el.clientWidth)
-  const middle = node.y + node.height / 2
-  el.scrollTop = middle * ratio.value - el.clientHeight / 2
+  anchor = branch
+  const { cardWidth } = layout.value
+  const first = node.children[0] || node
+  const r = ratio.value
+  if (direction.value === 'down') {
+    el.scrollLeft = (node.x + cardWidth / 2) * r - el.clientWidth / 2
+    const bottom = node.children.reduce((end, child) => Math.max(end, child.y + child.height), node.y + node.height) + 22
+    el.scrollTop = Math.min((node.y - 22) * r, bottom * r - el.clientHeight)
+  } else {
+    el.scrollLeft = Math.min((node.x - 22) * r, (first.x + cardWidth + 24) * r - el.clientWidth)
+    el.scrollTop = (node.y + node.height / 2) * r - el.clientHeight / 2
+  }
 }
 let autoFit = true
 async function scale(change) {
@@ -184,16 +201,18 @@ function pan(event) {
   viewport.value.scrollLeft = drag.x - event.clientX
   viewport.value.scrollTop = drag.y - event.clientY
 }
-// 抽屉动画、窗口缩放或转屏后按两列适配，手动缩放后保留用户选择。
+// 仅调整画布坐标。方向切换保留已加载的分支、分页和手动缩放。
 let observer
 function fit() {
-  if (!viewport.value || !autoFit) return
-  const width = viewport.value.clientWidth
+  const width = viewport.value?.clientWidth
   if (!width) return
-  const columns = Math.min(twoColumnWidth, layout.value.width)
-  zoom.value = Math.max(60, Math.min(100, Math.floor(width * 100 / columns)))
-  center(root)
+  if (autoFit) {
+    const minZoom = direction.value === 'down' ? 82 : 60
+    zoom.value = Math.max(minZoom, Math.min(100, Math.floor(width * 100 / layout.value.fitWidth)))
+  }
+  center(anchor)
 }
+watch(direction, fit, { flush: 'post' })
 onMounted(() => {
   fit()
   if (typeof ResizeObserver !== 'undefined') {
@@ -224,6 +243,11 @@ button:hover:not(:disabled) { text-decoration:underline; }
 .map-tools, .map-foot { justify-content:space-between; color:var(--muted); font-size:12px; }
 .map-tools { border:1px solid var(--admin-border); border-radius:10px 10px 0 0; padding:8px 12px; }
 .el-alert + .map-tools { margin-top:10px; }
+.map-directions { display:flex; gap:2px; padding:3px; border-radius:8px; background:var(--admin-bg); }
+.map-directions button { min-height:28px; padding:0 9px; color:var(--muted); border-radius:6px; font-size:13px; }
+.map-directions button[aria-pressed=true] { background:var(--admin-surface); color:var(--accent); font-weight:650; box-shadow:var(--admin-panel-shadow); }
+.map-directions button:hover:not(:disabled) { color:var(--accent); text-decoration:none; }
+.map-hint { margin-left:6px; }
 .zoom { margin-left:auto; gap:0; }
 .zoom button { min-height:28px; min-width:30px; padding:2px 6px; border-radius:5px; color:var(--muted); }
 .zoom button:last-child { margin-left:6px; border-left:1px solid var(--admin-border); border-radius:0; padding-left:12px; }
@@ -279,10 +303,25 @@ button:hover:not(:disabled) { text-decoration:underline; }
 .focal .page-line { color:white; border-color:#ffffff45; }
 .focal .page-line button { color:white; }
 .focal .page-line button:hover { color:var(--accent); }
+.vertical .map-card { padding:10px 8px; }
+.vertical .card-head { justify-content:center; }
+.vertical .who { text-align:center; }
+.vertical .card-name { margin:auto; }
+.vertical .metrics { display:grid; grid-template-columns:1fr 1fr; gap:0; margin-top:6px; }
+.vertical .metrics button { flex-direction:column; gap:0; line-height:1.45; }
+.vertical .metrics button + button { border-left:1px solid var(--admin-border); }
+.vertical .focal .metrics button + button { border-color:#ffffff45; }
+.vertical .metrics b { font-size:15px; }
+.vertical .fold { top:auto; bottom:-14px; right:50%; transform:translateX(50%); }
+.vertical .page-line { margin-top:5px; }
+.vertical .page-line label { white-space:nowrap; }
 .map-foot { margin-top:9px; }
+@media(max-width:780px) { .map-hint { display:none; } }
 @media(max-width:600px) {
   .ancestors { padding:8px 10px; margin-bottom:8px; }
-  .map-tools { gap:2px; padding:5px 9px; }
+  .map-tools { gap:4px; padding:5px 8px; }
+  .map-directions { flex:1 1 auto; }
+  .map-directions button { flex:1; white-space:nowrap; }
   .map-viewport { height:clamp(330px, calc(100dvh - 389px), 600px); }
 }
 </style>

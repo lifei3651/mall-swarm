@@ -139,12 +139,89 @@ it('卡片人数跳转指定会员的全部下级名单，保留原名单搜索'
   expect(wrapper.find('.invitation-map').exists()).toBe(false)
 })
 
-it('布局迭代处理 12001 层，不按总人数生成不可见节点', () => {
+it('默认从上往下，切换只重排可见卡片，保留分支、当前页和手动缩放', async () => {
+  const many = { ...current, directCount: 6 }
+  const first = [child, second, ...['32', '33', '34'].map(id => person(id, root))]
+  const last = person('35', root, 1)
+  request.mockResolvedValueOnce(page(many, first))
+    .mockResolvedValueOnce(page(many, [last]))
+    .mockResolvedValueOnce(page(last, [person('55', '35')]))
+  await open()
+  const down = '.map-directions button:first-child'
+  const right = '.map-directions button:last-child'
+  const coords = id => wrapper.get(card(id)).element.style
+  expect(wrapper.get(down).attributes('aria-pressed')).toBe('true')
+  expect(coords('30').top).toBe(coords('31').top)
+  expect(parseFloat(coords('30').top)).toBeGreaterThan(parseFloat(coords(root).top))
+  await click('.page-line button:last-child')
+  await toggle('35')
+  await click('[aria-label="放大关系图"]')
+  await click(right)
+  expect(wrapper.get(right).attributes('aria-pressed')).toBe('true')
+  expect(parseFloat(coords('55').left)).toBeGreaterThan(parseFloat(coords('35').left))
+  expect(wrapper.get('.page-line input').element.value).toBe('2')
+  expect(wrapper.get(card('35') + ' .fold').text()).toBe('−')
+  await click(down)
+  expect(coords('55').left).toBe(coords('35').left)
+  expect(parseFloat(coords('55').top)).toBeGreaterThan(parseFloat(coords('35').top))
+  expect(wrapper.get('.page-line input').element.value).toBe('2')
+  expect(wrapper.get('.zoom').text()).toContain('110%')
+  expect(wrapper.get('.map-card.focal').attributes('data-id')).toBe(root)
+  expect(request).toHaveBeenCalledTimes(3)
+})
+
+it('展开请求中切换方向仍接回正确的分支，抽屉内切人保留方向，重新打开恢复竖向', async () => {
+  await open()
+  let resolve
+  request.mockReturnValueOnce(new Promise(done => { resolve = done }))
+  await toggle('30')
+  await click('.map-directions button:last-child')
+  resolve(page(child, [grandchild]))
+  await flushPromises()
+  expect(wrapper.find(card('50')).exists()).toBe(true)
+  request.mockResolvedValueOnce(page(child, [grandchild]))
+  await click(card('30') + ' .card-name')
+  expect(wrapper.get('.map-directions button:last-child').attributes('aria-pressed')).toBe('true')
+  await click('.navigation button')
+  expect(wrapper.get('.map-directions button:last-child').attributes('aria-pressed')).toBe('true')
+  wrapper.unmount()
+  await open()
+  expect(wrapper.get('.map-directions button:first-child').attributes('aria-pressed')).toBe('true')
+})
+
+it('上下布局按同层最高卡片留空间，挤在一侧的分支不重叠且保持原顺序', () => {
+  const kids = (base, count) => Array.from({ length: count }, (_, i) => ({ person: person(String(base + i)) }))
+  const siblings = kids(10, 5)
+  siblings[2].person.directCount = 600
+  siblings[2].rows = kids(20, 5)
+  siblings[3].error = '加载失败'
+  siblings[4].rows = kids(30, 2)
+  const layout = layoutBranches({ person: current, rows: siblings }, 5)
+  const middle = layout.nodes.slice(1, 6)
+  const bottom = layout.nodes.slice(6)
+  expect(new Set(middle.map(n => n.y)).size).toBe(1)
+  expect(new Set(bottom.map(n => n.y)).size).toBe(1)
+  expect(bottom[0].y).toBeGreaterThan(middle[2].y + middle[2].height)
+  for (const row of [middle, bottom]) {
+    for (const [i, node] of row.entries()) {
+      expect(node.x).toBeGreaterThanOrEqual(0)
+      expect(node.x + layout.cardWidth).toBeLessThanOrEqual(layout.width)
+      expect(node.y + node.height).toBeLessThan(layout.height)
+      if (i) expect(node.x).toBeGreaterThan(row[i - 1].x + layout.cardWidth)
+    }
+  }
+})
+
+it('两种布局迭代处理 12001 层，不按总人数生成不可见节点', () => {
   let node = { person: { id: '0', directCount: 0 } }
   for (let i = 1; i <= 12000; i++) node = { person: { id: String(i), directCount: 1 }, rows: [node] }
   const layout = layoutBranches(node, 5)
   expect(layout.nodes).toHaveLength(12001)
-  expect(layout.nodes.at(-1).y).toBe(layout.nodes[0].y)
+  expect(layout.nodes.at(-1).x).toBe(layout.nodes[0].x)
+  expect(layout.nodes.at(-1).y).toBeGreaterThan(layout.nodes[0].y)
+  const horizontal = layoutBranches(node, 5, 'right')
+  expect(horizontal.nodes.at(-1).y).toBe(horizontal.nodes[0].y)
+  expect(horizontal.nodes.at(-1).x).toBeGreaterThan(horizontal.nodes[0].x)
   node.rows = null
   expect(layoutBranches(node, 5).nodes).toHaveLength(1)
 })

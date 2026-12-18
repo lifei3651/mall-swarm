@@ -73,7 +73,7 @@
       {{ failure }}
       <el-button type="primary" link @click="load(query)">重新查询</el-button>
     </div>
-    <InvitationMap v-else-if="isMap && result" :key="query.id" :result="result"
+    <InvitationMap v-else-if="isMap && result" :key="query.id" v-model:direction="mapDirection" :result="result"
       @visit="visit" @locate="locate" @page="pageNum => query = { ...query, pageNum }" />
     <template v-else-if="result">
       <div v-if="!result.list.length" class="feedback">
@@ -136,6 +136,8 @@ const scopes = [
 ]
 const downstream = scopes.slice(1)
 const panel = ref(null)
+// 同一抽屉内切人、查看名单再返回时保留方向，重新打开默认上下排列。
+const mapDirection = ref('down')
 const query = shallowRef(null)
 const isMap = computed(() => !query.value || query.value.scope === 'MAP')
 const scope = computed(() => scopes.find(item => item.key === query.value.scope))
