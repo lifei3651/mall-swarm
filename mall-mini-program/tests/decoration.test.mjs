@@ -206,3 +206,44 @@ test('直播详情拒绝网页及不安全视频地址，不把后台链接当�
     assert.equal(Boolean(page.data.videoUrl), url.includes('.m3u8'))
   }
 })
+
+test('首页自由装修支持切回旧配置，刷新后旧文案和单列样式都清空', async () => {
+  const scrolls = []
+  let config = wrap({
+    homeDesign: { version: 1, productLayout: 'single', style: 'focus', story: { title: '  春茶  ', subtitle: '春日手记' } },
+    homeModules: [{ type: 'story', enabled: true, sort: 1 }, { type: 'products', enabled: false, sort: 2 }],
+  })
+  const page = instance(load('../pages/home/index.js', {
+    '../../utils/request': async ({ url }) => url === '/shop/home'
+      ? { displayConfig: config, featuredProducts: [] } : { list: [{ id: '7', productName: '春茶', salePrice: 10, stock: 3 }] },
+    '../../utils/theme': { pageData: () => ({}), remember: () => ({}), sync: () => {} },
+    globals: { clearTimeout, setTimeout, wx: { setNavigationBarTitle() {}, pageScrollTo(options) { scrolls.push(options.selector) } } }
+  }))
+  await page.loadHome()
+  assert.equal(page.data.homeDesign.story.title, '春茶')
+  assert.equal(page.data.homeDesign.productLayout, 'single')
+  assert.equal(page.data.homeModules.find(m => m.type === 'products').enabled, false)
+  assert.ok(types(page.data.homeModules).includes('story'))
+  const category = { currentTarget: { dataset: { name: '绿茶' } } }
+  await page.openCategory(category)
+  assert.equal(page.data.products[0].productName, '春茶')
+  assert.equal(page.data.activeCategory, '绿茶')
+  await page.openCategory(category)
+  assert.equal(page.data.activeCategory, '')
+  assert.deepEqual(scrolls, ['#home-product-section'])
+  config = wrap({})
+  await page.loadHome(true)
+  assert.equal(page.data.homeDesign, null)
+  assert.ok(!types(page.data.homeModules).includes('story'))
+  assert.ok(page.data.homeModules.find(m => m.type === 'products').enabled)
+})
+
+test('商品为隐藏模块时搜索和分类仍可显示，清除筛选后回到隐藏状态', () => {
+  const view = readFileSync(new URL('../pages/home/index.wxml', import.meta.url), 'utf8')
+  const style = readFileSync(new URL('../pages/home/index.wxss', import.meta.url), 'utf8')
+  assert.match(view, /module\.type === 'products' && \(module\.enabled \|\| searchedKeyword \|\| activeCategory\)/)
+  assert.match(view, /\{\{homeDesign\.story\.title\}\}/)
+  assert.match(view, /products-\{\{homeDesign\.productLayout\}\}/)
+  assert.match(style, /\.products-single \.product-card\s*\{[^}]*grid-template-columns: 36% minmax\(0, 1fr\)/)
+  assert.match(style, /\.products-double \.product-grid\s*\{[^}]*repeat\(2, minmax\(0, 1fr\)\)/)
+})

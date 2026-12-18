@@ -234,7 +234,9 @@ Page({
       this.baseProducts = result.list.map(categoryProduct.card)
       this.setData({ products: displayPrices(decorateCampaignProducts(this.baseProducts, this.data.campaigns, this.data.layoutTemplate)) })
       this.startCampaignClock()
-      if (scroll && wx.pageScrollTo) wx.pageScrollTo({ selector: '#home-product-section', duration: 200 })
+      const resultsVisible = !this.data.homeDesign || this.data.activeCategory || this.data.searchedKeyword
+        || this.data.homeModules.some(item => item.type === 'products' && item.enabled)
+      if (scroll && resultsVisible && wx.pageScrollTo) wx.pageScrollTo({ selector: '#home-product-section', duration: 200 })
     } catch (error) { if (sequence === this.productSequence) feedback.update(this, { productError: error.message || '商品搜索失败' }) }
     finally { if (sequence === this.productSequence) this.setData({ productsLoading: false }) }
   },

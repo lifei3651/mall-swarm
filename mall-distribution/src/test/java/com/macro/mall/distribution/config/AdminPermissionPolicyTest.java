@@ -10,6 +10,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 class AdminPermissionPolicyTest {
 
     @Test
+    void invitationPathRequiresPlatformMemberAccess() {
+        String path = "/shop/admin/members/42/invitation-path";
+        assertEquals("shop:member", AdminPermissionPolicy.requiredPermission("GET", path));
+        assertFalse(AdminSecurityConfig.AdminSecurityInterceptor.isMerchantWorkspaceRequest("GET", path));
+    }
+
+    @Test
     void merchantMayListAndReplyButNotModerateOrSpoofPlatformReviewActions() {
         assertEquals("shop:product", AdminPermissionPolicy.requiredPermission("PUT", "/shop/admin/reviews/18/reply"));
         assertTrue(AdminSecurityConfig.AdminSecurityInterceptor.isMerchantWorkspaceRequest("GET", "/shop/admin/reviews"));

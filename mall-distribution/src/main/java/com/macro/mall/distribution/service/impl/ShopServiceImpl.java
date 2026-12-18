@@ -3416,7 +3416,7 @@ public class ShopServiceImpl implements ShopService {
         Long resolvedTenantId = resolveTenantId(tenantId);
         DmsTenantDisplayConfig config = displayConfigDao.selectByTenantId(resolvedTenantId);
         ObjectMapper configMapper = objectMapper == null ? new ObjectMapper() : objectMapper;
-        return new TenantDisplayConfigSupport(configMapper).prepareForRead(config, resolvedTenantId);
+        return new TenantDisplayConfigSupport(configMapper).prepareForStorefront(config, resolvedTenantId);
     }
 
     private boolean isEnabled(Integer value) {

@@ -50,6 +50,24 @@ public class TenantDisplayConfigSupport {
         return resolved;
     }
 
+    /** 隐藏的品牌文案可在装修工作台继续编辑，不随顾客端配置下发。 */
+    public DmsTenantDisplayConfig prepareForStorefront(DmsTenantDisplayConfig config, Long tenantId) {
+        DmsTenantDisplayConfig result = prepareForRead(config, tenantId);
+        String raw = result.getExtraConfigJson();
+        if (raw == null || !raw.contains("homeDesign")) return result;
+        ObjectNode extra = readExtraObject(raw);
+        if (extra.path("homeDesign") instanceof ObjectNode design && design.has("story")) {
+            for (JsonNode module : extra.path("homeModules")) {
+                if ("story".equals(module.path("type").asText()) && module.path("enabled").asBoolean(false)) {
+                    return result;
+                }
+            }
+            design.remove("story");
+            result.setExtraConfigJson(extra.toString());
+        }
+        return result;
+    }
+
     public void prepareForSave(DmsTenantDisplayConfig config) {
         validateRequiredCapabilities(config);
         fillDefaults(config);
@@ -73,6 +91,7 @@ public class TenantDisplayConfigSupport {
 
         normalizeLayoutFields(config);
         validatePageLayouts(extra);
+        HomeDesignPolicy.validate(extra, false);
         validateActiveCategoryGuide(config, extra);
 
         config.setShowBottomCategoryNav(normalizeBottomNav(

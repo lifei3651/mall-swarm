@@ -1,4 +1,4 @@
-<view class="page home-page layout-{{layoutTemplate}}" style="--brand: {{themeColor}}; --brand-soft: {{themeSoftColor}}; {{themeStyle}}">
+<view class="page home-page layout-{{layoutTemplate}} design-{{homeDesign.style}} products-{{homeDesign.productLayout}}" style="--brand: {{themeColor}}; --brand-soft: {{themeSoftColor}}; {{themeStyle}}">
   <button wx:if="{{shareError}}" class="secondary-button" bindtap="retryShare">{{shareError}}</button>
   <view class="brand-head">
     <view class="brand-logo-shell">
@@ -41,6 +41,11 @@
       </swiper-item>
     </swiper>
 
+    <view wx:if="{{module.type === 'story' && homeDesign.story.title}}" class="home-story">
+      <view class="story-title">{{homeDesign.story.title}}</view>
+      <view wx:if="{{homeDesign.story.subtitle}}" class="story-subtitle">{{homeDesign.story.subtitle}}</view>
+    </view>
+
     <view wx:if="{{module.type === 'category' && home.categoryList && home.categoryList.length}}" class="categories">
       <view class="category-row category-count-{{home.categoryCount}}">
         <view class="category-item {{activeCategory === item.categoryName ? 'active' : ''}}" wx:for="{{home.categoryList}}" wx:key="id" data-name="{{item.categoryName}}" bindtap="openCategory" aria-role="button" aria-label="查看{{item.categoryName}}分类">
@@ -81,9 +86,9 @@
     <view wx:if="{{module.type === 'trust'}}" class="trust-strip card">
       <text>订单可查询</text><text>售后可申请</text><text wx:if="{{home.legalConfig.servicePhone}}">客服 {{home.legalConfig.servicePhone}}</text>
     </view>
-    <block wx:if="{{module.type === 'products'}}">
+    <block wx:if="{{module.type === 'products' && (module.enabled || searchedKeyword || activeCategory)}}">
     <button wx:if="{{layoutTemplate === 'campaign-feed' && campaignError}}" class="secondary-button campaign-retry" bindtap="retryCampaigns">{{campaignError}}</button>
-    <view class="section-head" id="home-product-section"><text>{{searchedKeyword ? '搜索结果' : activeCategory || '精选商品'}}</text><text wx:if="{{searchedKeyword}}" class="muted search-summary">关键词：{{searchedKeyword}}</text><button wx:if="{{activeCategory || searchedKeyword}}" class="clear-filter" bindtap="clearFilter">查看全部</button></view>
+    <view class="section-head" id="home-product-section"><text>{{searchedKeyword ? '搜索结果' : activeCategory || '精选商品'}}</text><text wx:if="{{searchedKeyword}}" class="muted search-summary">关键词：{{searchedKeyword}}</text><button wx:if="{{activeCategory || searchedKeyword}}" class="clear-filter" bindtap="clearFilter">{{module.enabled ? '查看全部' : '清除筛选'}}</button></view>
     <view wx:if="{{productsLoading}}" class="empty">正在查找商品…</view><view wx:elif="{{productError}}" class="empty"><text>{{productError}}</text><button class="secondary-button" bindtap="retryProducts">重新加载</button></view>
     <view wx:elif="{{products.length}}" class="product-grid">
       <view class="product-card" wx:for="{{products}}" wx:key="id" data-id="{{item.id}}" bindtap="openProduct" aria-role="button" aria-label="{{item.productName}}，价格{{item.priceText}}元">
@@ -110,7 +115,7 @@
         </view>
       </view>
     </view>
-    <view wx:else class="empty">{{activeCategory || searchedKeyword ? '没有找到相关商品，试试其他关键词或查看全部' : '当前还没有上架商品'}}</view>
+    <view wx:else class="empty">{{activeCategory || searchedKeyword ? (module.enabled ? '没有找到相关商品，试试其他关键词或查看全部' : '没有找到相关商品，试试其他关键词') : '当前还没有上架商品'}}</view>
     <button wx:if="{{products.length}}" class="secondary-button all-products-button" bindtap="allProducts">查看全部商品</button>
     </block>
     </block>

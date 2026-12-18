@@ -404,6 +404,15 @@ export function getShopMemberProfile(id) {
   })
 }
 
+export function getShopMemberInvitationPath(id, params) {
+  return request({
+    url: `/shop/admin/members/${id}/invitation-path`,
+    method: 'get',
+    params,
+    silentError: true,
+  })
+}
+
 export function updateShopMemberStatus(id, status) {
   return request({
     url: `/shop/admin/members/${id}/status`,

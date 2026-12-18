@@ -1790,3 +1790,12 @@ ALTER TABLE dms_shop_order_item ADD COLUMN IF NOT EXISTS coupon_merchant_amount 
 ALTER TABLE dms_shop_order_item ADD COLUMN IF NOT EXISTS coupon_bonus_base_amount DECIMAL(12,2);
 ALTER TABLE dms_shop_after_sale_item ADD COLUMN IF NOT EXISTS coupon_bonus_refund_amount DECIMAL(12,2);
 ALTER TABLE dms_shop_after_sale_item ADD COLUMN IF NOT EXISTS coupon_cost_refund_amount DECIMAL(12,2);
+
+CREATE TABLE IF NOT EXISTS dms_tenant_home_template (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    name VARCHAR(40) NOT NULL,
+    layout_json TEXT NOT NULL,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (tenant_id, name)
+);

@@ -39,6 +39,13 @@ public interface DmsShopMemberDao {
                                         @Param("includeCommission") boolean includeCommission,
                                         @Param("includeDistribution") boolean includeDistribution);
 
+    record InvitationEdge(long id, long userId, Long inviterUserId, boolean matched) {}
+
+    List<InvitationEdge> selectInvitationEdges(@Param("keyword") String keyword);
+
+    List<AdminMemberVO> selectInvitationMembers(@Param("ids") List<Long> ids,
+                                                @Param("includeDistribution") boolean includeDistribution);
+
     List<DmsShopMember> selectByInviterId(@Param("inviterId") Long inviterId);
 
     int insert(DmsShopMember member);

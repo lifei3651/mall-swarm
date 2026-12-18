@@ -1,5 +1,5 @@
 <template>
-  <div class="home-page" :class="`layout-${layoutTemplate}`">
+  <div class="home-page" :class="[`layout-${layoutTemplate}`, homeDesign && `design-${homeDesign.style} products-${homeDesign.productLayout}`]">
     <header class="home-topbar">
       <div class="home-topbar-inner">
         <RouterLink class="home-brand" to="/" aria-label="返回商城首页">
@@ -63,6 +63,11 @@
         </div>
       </section>
 
+      <section v-else-if="mod.type === 'story' && mod.enabled && homeDesign?.story.title" class="home-story">
+        <h2>{{ homeDesign.story.title }}</h2>
+        <p v-if="homeDesign.story.subtitle">{{ homeDesign.story.subtitle }}</p>
+      </section>
+
       <!-- 公告 -->
       <section v-else-if="mod.type === 'notice' && mod.enabled && notices.length" class="home-notice-section" aria-label="商城公告">
         <div class="notice-scroll">
@@ -91,9 +96,10 @@
         </div>
       </section>
 
-      <!-- 两个运营模块保持独立开关与入口，并在首页合并为一行双卡片。 -->
-      <section v-else-if="isFeatureAnchor(mod)" class="home-feature-row" :class="{ 'is-single': visibleFeatureModules.length === 1 }" aria-label="直播广场与新品速递">
-        <article v-if="showLiveFeature" class="home-feature-section home-live-section" :style="{ order: featureModuleOrder('live') }" aria-label="直播广场">
+      <!-- 旧版保留双卡片。自由装修按各自位置单独显示直播和新品。 -->
+      <section v-else-if="isFeatureAnchor(mod)" class="home-feature-row" :class="{ 'is-single': homeDesign || visibleFeatureModules.length === 1 }"
+        :aria-label="homeDesign ? (mod.type === 'live' ? '直播广场' : '新品速递') : '直播广场与新品速递'">
+        <article v-if="homeDesign ? mod.type === 'live' : showLiveFeature" class="home-feature-section home-live-section" :style="{ order: featureModuleOrder('live') }" aria-label="直播广场">
           <div class="discovery-heading">
             <div><Radio :size="18" /><h2>直播广场</h2><span v-if="liveRoomLiveCount">{{ liveRoomLiveCount }} 场直播中</span></div>
             <RouterLink to="/live">全部 <ChevronRight :size="15" /></RouterLink>
@@ -109,7 +115,7 @@
           </div>
         </article>
 
-        <article v-if="showNewArrivalsFeature" class="home-feature-section home-new-arrivals-section" :style="{ order: featureModuleOrder('newArrivals') }" aria-label="新品速递">
+        <article v-if="homeDesign ? mod.type === 'newArrivals' : showNewArrivalsFeature" class="home-feature-section home-new-arrivals-section" :style="{ order: featureModuleOrder('newArrivals') }" aria-label="新品速递">
           <div class="discovery-heading">
             <div><Sparkles :size="18" /><h2>新品速递</h2><span>首次上架好物</span></div>
             <RouterLink to="/new-arrivals">全部 <ChevronRight :size="15" /></RouterLink>
@@ -141,10 +147,10 @@
           <h1>{{ searchedKeyword ? '搜索结果' : query.categoryName || '精选商品' }}</h1>
           <p v-if="searchedKeyword">关键词：{{ searchedKeyword }}</p>
         </div>
-        <button v-if="query.categoryName || searchedKeyword" type="button" class="clear-filter" @click="clearFilter">查看全部</button>
+        <button v-if="query.categoryName || searchedKeyword" type="button" class="clear-filter" @click="clearFilter">{{ mod.searchOnly ? '清除筛选' : '查看全部' }}</button>
       </div>
 
-      <ProductListSkeleton v-if="loading" :count="4" variant="grid" />
+      <ProductListSkeleton v-if="loading" :count="4" :variant="homeDesign?.productLayout === 'single' ? 'list' : 'grid'" />
       <div v-else-if="productError" class="home-empty" role="alert">
         <strong>{{ productError }}</strong>
         <button class="ui-button--secondary" type="button" @click="retryProducts">重新搜索</button>
@@ -211,7 +217,7 @@
       <div v-else class="home-empty">
         <PackageOpen :size="42" />
         <strong>没有找到相关商品</strong>
-        <button class="ui-button--secondary" type="button" @click="clearFilter">查看全部商品</button>
+        <button class="ui-button--secondary" type="button" @click="clearFilter">{{ mod.searchOnly ? '清除筛选' : '查看全部商品' }}</button>
       </div>
     </section>
     </template>
@@ -231,7 +237,7 @@ import { useCart } from '@/store/cart'
 import { money } from '@/utils/format'
 import { applyBrandConfig } from '@/utils/brand'
 import { readDisplayExtraConfig, resolveHomeModules } from '@/utils/displayConfig'
-import { resolvePageLayouts } from '@/utils/pageLayouts'
+import { resolvePageLayouts, resolveHomeDesign } from '@/utils/pageLayouts'
 import { layoutPlatform } from '@/utils/layoutPlatform'
 import { resolveQuickCartItem } from '@/utils/quickCart'
 import { checkCartPurchaseLimit } from '@/utils/purchaseLimit'
@@ -317,7 +323,12 @@ const defaultModules = [
   { type: 'products', enabled: true, sort: 7 },
 ]
 const homeModules = computed(() => {
-  return resolveHomeModules(displayConfig.value, defaultModules)
+  const sections = resolveHomeModules(displayConfig.value, defaultModules)
+  if (!homeDesign.value || !(query.value.categoryName || searchedKeyword.value)) return sections
+  // 临时展示筛选结果。退出筛选后仍按原配置隐藏商品，不写回装修数据。
+  return sections.map(section => section.type === 'products' && !section.enabled
+    ? { ...section, enabled: true, searchOnly: true }
+    : section)
 })
 
 const trustItems = computed(() => {
@@ -350,7 +361,9 @@ const visibleFeatureModules = computed(() => homeModules.value.filter((module) =
 }))
 const showLiveFeature = computed(() => visibleFeatureModules.value.some((module) => module.type === 'live'))
 const showNewArrivalsFeature = computed(() => visibleFeatureModules.value.some((module) => module.type === 'newArrivals'))
-const isFeatureAnchor = (module) => module?.type === visibleFeatureModules.value[0]?.type
+const isFeatureAnchor = (module) => homeDesign.value
+  ? visibleFeatureModules.value.includes(module)
+  : module?.type === visibleFeatureModules.value[0]?.type
 const featureModuleOrder = (type) => visibleFeatureModules.value.findIndex((module) => module.type === type) + 1
 const liveRoomLiveCount = computed(() => liveRooms.value.filter((item) => item.roomState === 'LIVE').length)
 const liveStateLabel = (state) => ({ CONNECTING: '正在连接', LIVE: '直播中', UPCOMING: '直播预告', ENDED: '精彩回放' }[state] || '直播')
@@ -361,9 +374,11 @@ const formatHeat = (value) => {
 }
 const displayConfig = computed(() => home.value.displayConfig || {})
 const displayExtraConfig = computed(() => readDisplayExtraConfig(displayConfig.value))
-const showHomeCategories = computed(() => Number(displayConfig.value.showHomeCategories ?? 1) === 1)
+const homeDesign = computed(() => resolveHomeDesign(displayConfig.value))
+// 自由装修的模块总开关已在 resolveHomeSections 中统一解析。
+const showHomeCategories = computed(() => homeDesign.value !== null || Number(displayConfig.value.showHomeCategories ?? 1) === 1)
 // 服务保障是说明性内容，不是首页操作入口。默认关闭，只有商家在商城视觉与页面中主动开启时展示。
-const showTrustStrip = computed(() => Number(displayExtraConfig.value.showTrustStrip ?? 0) === 1)
+const showTrustStrip = computed(() => homeDesign.value !== null || Number(displayExtraConfig.value.showTrustStrip ?? 0) === 1)
 const layoutTemplate = computed(() => resolvePageLayouts(displayConfig.value, layoutPlatform).home)
 const campaignActivities = computed(() => {
   const activities = new Map()
@@ -954,5 +969,60 @@ onUnmounted(() => { disposed = true; productRequestId++; campaignRequestId++; pe
   .home-page:not(.layout-campaign-feed) .home-cart-button { flex:1; }
   .home-price strong { font-size:18px; }
   .home-cart-button { min-width:60px; font-size:11px; padding:0 5px; }
+}
+
+/* Freeform presentation never overrides prices, purchase states or call-to-action visibility. */
+.home-story {
+  position:relative; isolation:isolate; overflow:hidden; margin:16px auto;
+  width:min(1180px,calc(100% - 40px)); padding:24px 28px;
+  background:linear-gradient(112deg,var(--brand-primary-soft),var(--surface));
+  color:var(--ink); border-radius:var(--shop-card-radius); overflow-wrap:anywhere;
+}
+.home-story::after {
+  content:''; position:absolute; width:160px; height:160px; right:-46px; bottom:-94px;
+  border:18px double var(--brand-primary); border-radius:50%; opacity:.09; z-index:-1;
+}
+.home-story h2 { margin:0; font-size:22px; line-height:1.4; }
+.home-story p { margin:8px 0 0; font-size:14px; line-height:1.7; white-space:pre-line; }
+.design-story .home-story { padding:30px 22px; text-align:center; }
+.design-story .home-story h2 { font-family:"Songti SC","STSong",serif; letter-spacing:.08em; }
+.design-story .home-story h2::after { content:''; display:block; width:32px; height:2px; background:var(--brand-primary); margin:12px auto 0; }
+.home-page.design-story .banner-slide { aspect-ratio:2.1; }
+.home-page.design-focus .banner-slide { aspect-ratio:3; }
+.design-focus .home-product-section { padding:14px; background:linear-gradient(var(--brand-primary-soft),transparent 290px); border-radius:var(--shop-card-radius); }
+.design-focus .home-product-heading { min-height:46px; }
+.home-page.design-catalog .category-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; padding:0; }
+.home-page.design-catalog .home-category-item { flex-direction:row; max-width:none; gap:10px; padding:10px; border-radius:12px; background:var(--shop-page-bg); text-align:left; }
+.home-page.design-catalog .home-category-item.active { background:var(--brand-primary-soft); }
+.home-page.design-catalog .category-circle { display:grid; width:48px; height:48px; flex:none; border-radius:10px; box-shadow:none; }
+.home-page.design-catalog .home-category-item strong { display:-webkit-box; min-width:0; min-height:0; max-width:100%; white-space:normal; }
+.home-page[class*="design-"] .home-feature-row { margin-top:16px; }
+.home-page[class*="design-"] .discovery-feature { aspect-ratio:2.5; }
+.home-page.products-single .home-product-grid { grid-template-columns:minmax(0,1fr); }
+.home-page.products-single .home-product-card { display:grid; grid-template-columns:min(36%,200px) minmax(0,1fr); }
+.home-page.products-single .home-product-image { grid-column:1; grid-row:2; align-self:center; aspect-ratio:1; width:100%; }
+.home-page.products-single .home-product-info { grid-column:2; grid-row:2; min-width:0; }
+.products-single .campaign-activity-band { grid-column:1/-1; grid-row:1; }
+.home-page.products-double .home-product-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.home-page.products-double .home-product-image { aspect-ratio:1; }
+.home-page.products-double .campaign-activity-band { flex-wrap:wrap; padding:9px; }
+@media (max-width:760px) {
+  .home-story { width:calc(100% - 24px); margin:12px auto; padding:18px; }
+  .home-story h2 { font-size:18px; }
+  .home-story p { font-size:13px; }
+  .design-story .home-story { padding:22px 16px; }
+  .home-page.design-story .banner-slide { aspect-ratio:1.65; }
+  .home-page.design-focus .banner-slide { aspect-ratio:2.65; }
+  .design-focus .home-product-section { padding:8px 6px; }
+  .home-page.design-catalog .category-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .home-page.design-catalog .home-category-item { padding:7px; gap:7px; }
+  .home-page.design-catalog .category-circle { width:38px; height:38px; }
+  .home-page[class*="design-"] .discovery-feature { aspect-ratio:1.9; }
+  .home-page.products-double .home-product-grid { gap:10px; }
+  .home-page.products-double .home-product-info { padding:9px; }
+  .home-page.products-double .home-price { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+  .home-page.products-double .home-price strong { font-size:20px; }
+  .home-page.products-double .home-quantity-stepper { max-width:100%; }
+  .home-page.products-double .campaign-activity-band span { white-space:normal; }
 }
 </style>

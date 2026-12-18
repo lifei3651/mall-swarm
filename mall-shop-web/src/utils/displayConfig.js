@@ -1,4 +1,4 @@
-import { resolvePageLayouts } from './pageLayouts.js'
+import { resolvePageLayouts, resolveHomeDesign, resolveHomeSections } from './pageLayouts.js'
 const disabledValues = new Set([false, 0, '0', 'false'])
 const enabledValues = new Set([true, 1, '1', 'true'])
 
@@ -35,6 +35,7 @@ export const splitLegacyDiscoveryModule = (configured = []) => {
 
 export const resolveHomeModules = (config = {}, defaults = []) => {
   const extra = readDisplayExtraConfig(config)
+  if (extra.homeDesign?.version === 1) return resolveHomeSections(config, resolveHomeDesign(config))
   const configured = Array.isArray(config.homeModules) && config.homeModules.length
     ? config.homeModules
     : extra.homeModules

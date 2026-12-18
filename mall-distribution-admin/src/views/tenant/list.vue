@@ -123,6 +123,10 @@
               </div>
             </div>
           </section>
+          <div v-if="activeEditSection === 'layout'" class="home-shortcut">
+            <div><strong>首页自由装修</strong><small>套用模板、调整顺序、选择单列或双列</small></div>
+            <el-button type="primary" plain size="small" @click="activeEditSection = 'home'">去装修</el-button>
+          </div>
           <PageLayoutSettings v-if="activeEditSection === 'layout' && displayForm.pageLayouts" :key="currentTenant?.id" :platform="previewPlatform" :model-value="displayForm.pageLayouts" @update:model-value="setPageLayouts" @preview="selectLayoutPreview" />
           <section v-if="previewLayouts.home === 'campaign-feed' && ['layout', 'home'].includes(activeEditSection)" class="control-section campaign-source-panel">
             <div class="control-section-heading"><div><strong>限时活动 · 商品卡内容</strong><small>来源：秒杀活动管理，与H5和小程序读取同一份已公开活动</small></div><el-tag size="small" type="info">当前版型</el-tag></div>
@@ -157,7 +161,8 @@
             </div>
           </section>
           <section v-if="activeEditSection === 'home'" class="control-section">
-            <div class="control-section-heading"><div><strong>首页模块</strong><small>拖动调整顺序；直播与新品固定横排，相对顺序决定左右位置</small></div><el-tag size="small" type="info">实时预览</el-tag></div>
+            <HomeTemplateLibrary v-if="displayDialogVisible" :form="displayForm" @apply="applyHomePatch" @columns="changeProductColumns" />
+            <div class="control-section-heading"><div><strong>首页模块</strong><small>{{ displayForm.homeDesign ? '拖动或点上下移动调整顺序。隐藏精选商品后仍可搜索。' : '旧版 H5 的直播与新品固定横排，重新排序后可分开展示。' }}</small></div><el-tag size="small" type="info">实时预览</el-tag></div>
             <div class="module-list module-list-sortable">
               <div v-for="(module, index) in displayForm.homeModules" :key="module.type" class="module-item" draggable="true" @dragstart="startModuleDrag(index)" @dragover.prevent @drop="dropModule(index)" @dragend="draggingModuleIndex = null">
                 <span class="drag-handle" aria-hidden="true">⋮⋮</span>
@@ -179,7 +184,12 @@
                   <small>{{ placementLabels[featurePlacement(displayForm, module.type)] }}</small>
                   <el-button link type="primary" @click="editFeaturePlacement(module.type)">设置展示位置</el-button>
                 </div>
-                <el-switch v-else v-model="module.enabled" active-text="展示" inactive-text="隐藏" />
+                <el-switch v-else :model-value="module.enabled && (module.type !== 'category' || displayForm.showHomeCategories === 1)" active-text="展示" inactive-text="隐藏"
+                  :aria-label="'展示' + moduleNames[module.type]" @change="value => toggleHomeModule(module, value)" />
+                <div v-if="module.type === 'story' && module.enabled && displayForm.homeDesign" class="story-editor">
+                  <el-input v-model="displayForm.homeDesign.story.title" placeholder="品牌故事标题（必填）" aria-label="品牌故事标题" maxlength="24" show-word-limit />
+                  <el-input v-model="displayForm.homeDesign.story.subtitle" placeholder="品牌介绍（选填）" aria-label="品牌故事介绍" maxlength="60" show-word-limit />
+                </div>
               </div>
             </div>
             <div v-if="previewLayouts.category !== 'list'" class="home-template-modules">
@@ -191,7 +201,7 @@
             </div>
             <div class="home-category-settings">
               <div class="control-section-heading"><div><strong>首页分类内容</strong><small>控制分类模块整体与单个分类是否展示</small></div></div>
-              <div class="control-switch-row"><span>首页显示分类</span><el-switch v-model="displayForm.showHomeCategories" :active-value="1" :inactive-value="0" /></div>
+              <small>分类入口在上方「商品分类」统一开关，下方可单独选择展示的分类。</small>
               <div class="category-list category-list-draft">
                 <div v-for="category in categories" :key="category.id" class="category-row"><span>{{ category.categoryName }}</span><el-switch :model-value="categoryDraft[category.id] ?? 1" :active-value="1" :inactive-value="0" active-text="展示" inactive-text="隐藏" @change="(value) => setCategoryDraft(category, value)" /></div>
                 <el-empty v-if="!categories.length" :image-size="44" description="暂无商品分类，可直接展示精选商品" />
@@ -218,7 +228,7 @@
 
         <section class="preview-stage">
           <div class="preview-stage-heading"><div><strong>客户手机版预览</strong><span>{{ { shared: '三端共用', h5: 'H5', mini: '小程序', app: 'App' }[previewPlatform] }} · {{ isCulturePreview ? '品牌文化独立页面' : { home: '首页', category: '分类页', product: '商品详情' }[previewPage] }}</span></div><el-tag type="success">草稿预览</el-tag></div>
-          <div class="mobile-preview-shell live-mobile-preview" :class="`layout-preview-${previewLayouts.home || 'standard'}`" :style="previewStyle">
+          <div class="mobile-preview-shell live-mobile-preview" :data-home-style="displayForm.homeDesign?.style" :class="`layout-preview-${previewLayouts.home || 'standard'}`" :style="previewStyle">
             <div class="mobile-preview-status"><span>9:41</span><span>● ● ●</span></div>
             <div v-if="!isCulturePreview" class="mobile-preview-brand"><span class="mobile-preview-logo"><img v-if="displayForm.logoUrl && !displayLogoLoadFailed" :src="normalizeMediaUrl(displayForm.logoUrl)" alt="" @error="displayLogoLoadFailed = true" /><span v-else>{{ (displayForm.brandName || '灵启').slice(0, 1) }}</span></span><strong>{{ displayForm.brandName || '灵启商城' }}</strong><span class="mobile-preview-share">分享</span></div>
             <div v-else class="mobile-preview-page-header"><span>‹</span><strong>{{ displayForm.brandCultureTitle || '品牌文化' }}</strong><span>⌂</span></div>
@@ -270,11 +280,15 @@
                   <div v-for="category in visiblePreviewCategories" :key="category.id" class="mobile-preview-category"><span><img v-if="category.iconUrl" :src="category.iconUrl" alt="" /><b v-else>{{ category.categoryName?.slice(0, 1) }}</b></span><strong>{{ category.categoryName }}</strong></div>
                   <div v-if="!visiblePreviewCategories.length" class="preview-empty-inline">暂无首页分类</div>
                 </div>
-                <div v-else-if="isPreviewFeatureAnchor(module)" class="mobile-preview-feature-row" :class="{ 'is-single': previewFeatureModules.length === 1 }">
-                  <div v-if="showPreviewLive" class="mobile-preview-feature mobile-preview-live" :style="{ order: previewFeatureOrder('live') }">
+                <div v-else-if="module.type === 'story' && module.enabled && displayForm.homeDesign?.story.title.trim()" class="mobile-preview-story">
+                  <strong>{{ displayForm.homeDesign.story.title }}</strong>
+                  <span v-if="displayForm.homeDesign.story.subtitle.trim()">{{ displayForm.homeDesign.story.subtitle }}</span>
+                </div>
+                <div v-else-if="isPreviewFeatureAnchor(module)" class="mobile-preview-feature-row" :class="{ 'is-single': !!displayForm.homeDesign || previewFeatureModules.length === 1 }">
+                  <div v-if="showPreviewLive && (!displayForm.homeDesign || module.type === 'live')" class="mobile-preview-feature mobile-preview-live" :style="{ order: previewFeatureOrder('live') }">
                     <div><strong>直播广场</strong><small>全部 ›</small></div><section><b>直播间发布后展示</b><span>预告 · 直播中 · 回放</span></section>
                   </div>
-                  <div v-if="showPreviewNewArrivals" class="mobile-preview-feature mobile-preview-new-arrivals" :style="{ order: previewFeatureOrder('newArrivals') }">
+                  <div v-if="showPreviewNewArrivals && (!displayForm.homeDesign || module.type === 'newArrivals')" class="mobile-preview-feature mobile-preview-new-arrivals" :style="{ order: previewFeatureOrder('newArrivals') }">
                     <div><strong>新品速递</strong><small>全部 ›</small></div><section><img v-if="previewProducts[0]?.coverUrl" :src="previewProducts[0].coverUrl" :alt="previewProducts[0].productName" /><b>{{ previewProducts[0]?.productName || '首次上架商品' }}</b><span>首发价 ¥{{ Number(previewProducts[0]?.salePrice || 0).toFixed(2) }}</span></section>
                   </div>
                 </div>
@@ -282,7 +296,7 @@
                 <div v-else-if="module.type === 'products' && module.enabled" class="mobile-preview-product-section">
                   <div class="mobile-preview-heading"><strong>精选商品</strong><span>商城好物，为你精选</span></div>
                   <div v-if="previewLayouts.home === 'campaign-feed' && previewCampaignError" class="preview-empty-module">活动读取失败，暂按普通售价展示</div>
-                  <div class="mobile-preview-products" :class="{ 'campaign-preview-products': previewLayouts.home === 'campaign-feed' }">
+                  <div class="mobile-preview-products" :data-arrangement="displayForm.homeDesign?.productLayout" :class="{ 'campaign-preview-products': previewLayouts.home === 'campaign-feed' }">
                     <div v-for="product in campaignPreviewProducts" :key="product.id" class="mobile-preview-product">
                       <img v-if="product.coverUrl" :src="product.coverUrl" :alt="product.productName" /><i v-else></i>
                       <div v-if="product.campaign" class="campaign-preview-band"><strong class="campaign-preview-label">{{ product.campaign.label }}</strong><span>{{ product.campaign.countdown }}</span></div>
@@ -342,6 +356,9 @@ import { useRoute } from 'vue-router'
 import { formatDateTime } from '@/utils/dateTime'
 import { resolveDirectoryGuideLayout } from '@/utils/categoryGuideLayout'
 import { isEditableBottomNav, normalizeBottomNav } from '@/utils/bottomNav'
+import HomeTemplateLibrary from '@/components/HomeTemplateLibrary.vue'
+import { emptyHomeDesign, designProblem, homePresets } from '@/utils/homeTemplates'
+import { resolveHomeDesign } from '../../../../mall-shop-web/src/utils/pageLayouts.js'
 import PageLayoutSettings from '@/components/PageLayoutSettings.vue'
 import { normalizePageLayouts, resolvePageLayouts, hasEmptyDirectoryLayout } from '../../../../mall-shop-web/src/utils/pageLayouts.js'
 import { campaignIndex, decorateCampaignProducts } from '@/utils/campaignDisplay'
@@ -422,12 +439,12 @@ const safePreviewBrandCultureContent = computed(() => {
 const brandCultureContentWarning = computed(() => safePreviewBrandCultureContent.value
   ? '页面已开启，目前仍在展示旧文字介绍；建议上传详情图后再开放首页横幅入口。'
   : '页面已开启，但还没有详情图；前台会显示“品牌内容正在准备中”。建议素材上传完成后再开放首页横幅入口。')
-const moduleNames = { banner: '首页轮播图', notice: '商城公告', category: '商品分类', live: '直播广场', newArrivals: '新品速递', trust: '服务保障', products: '精选商品' }
+const moduleNames = { story: '品牌故事', banner: '首页轮播图', notice: '商城公告', category: '商品分类', live: '直播广场', newArrivals: '新品速递', trust: '服务保障', products: '精选商品' }
 const navNames = { home: '首页', category: '分类', cart: '购物车', orders: '订单', profile: '我的' }
 const workbenchGroups = [
   { key: 'layout', label: '页面版型', description: '首页、分类、详情分别设置' },
   { key: 'brand', label: '品牌与主题', description: '统一维护名称、Logo 和颜色' },
-  { key: 'home', label: '模块与内容', description: '首页排序与分类导购内容' },
+  { key: 'home', label: '模块与内容', description: '首页模板、自由排序与分类' },
   { key: 'pages', label: '独立页面', description: '管理直播、新品与品牌文化' },
   { key: 'nav', label: '底部导航', description: '只管理可编辑入口' },
 ]
@@ -525,7 +542,9 @@ const currentLayoutSummary = computed(() => {
   const pages = resolvePageLayouts(currentDisplayConfig.value, 'shared')
   const home = layoutTemplateOptions.find(item => item.value === pages.home)?.label || '标准零售版'
   const category = pages.category === 'list' ? '商品列表' : categoryGuideTemplateOptions.find(item => item.value === pages.category)?.label
-  return home + ' / 分类：' + category + ' / 详情：' + (pages.product === 'inset' ? '留白主图' : '通栏主图')
+  const design = resolveHomeDesign(currentDisplayConfig.value)
+  const preset = homePresets.find(item => item.style === design?.style)
+  return (preset ? preset.label + ' · ' : '') + home + ' / 分类：' + category + ' / 详情：' + (pages.product === 'inset' ? '留白主图' : '通栏主图')
 })
 const legacyThemeMap = { standard: 'retail-red', beauty: 'soft-purple', food: 'fresh-green', health: 'fresh-green', course: 'premium-gold' }
 const normalizeTheme = (value) => themeOptions.some((item) => item.value === value) ? value : (legacyThemeMap[value] || 'retail-red')
@@ -636,6 +655,10 @@ const normalizeWorkbenchSection = (section) => ({
   culture: 'pages', live: 'pages', newArrivals: 'pages', banner: 'home', category: 'home', colors: 'brand',
 }[section] || (Object.prototype.hasOwnProperty.call(editSectionLabels, section) ? section : 'layout'))
 
+// Editing the home layout alone must not submit a stale copy of the tenant profile.
+const brandSnapshot = form => JSON.stringify([form.brandName, form.logoUrl, form.themeColor, form.productTemplate,
+  form.brandCultureEnabled, form.brandCultureTitle, form.brandCultureSubtitle, form.brandCultureCoverUrl, form.brandCultureContent])
+let initialBrand
 const openDisplayDialog = async (row, section = 'layout') => {
   initializingDisplay.value = true
   displayDraftDirty.value = false
@@ -663,7 +686,7 @@ const openDisplayDialog = async (row, section = 'layout') => {
   let extra = {}
   try { extra = JSON.parse(raw) || {} } catch { extra = {} }
   displayExtraBase.value = extra && typeof extra === 'object' && !Array.isArray(extra) ? extra : {}
-  if (extra.pageLayouts && extra.pageLayouts.version !== 1) {
+  if ((extra.pageLayouts && extra.pageLayouts.version !== 1) || (extra.homeDesign && extra.homeDesign.version !== 1)) {
     initializingDisplay.value = false
     await ElMessageBox.alert('当前页面版型配置来自更新版本，请先更新管理后台再编辑，避免覆盖已有配置。', '暂时无法编辑')
     return
@@ -688,6 +711,10 @@ const openDisplayDialog = async (row, section = 'layout') => {
     ...module,
     enabled: module.type === 'trust' ? trustEnabled : normalizeModuleEnabled(module.enabled),
   }))
+  const homeDesign = resolveHomeDesign(res.data || {})
+  if (!homeModules.some(m => m.type === 'story')) {
+    homeModules.push({ type: 'story', sort: homeModules.length + 1, enabled: false })
+  }
   const productTemplate = normalizeTheme(row.productTemplate)
   const selectedTheme = themeOptions.find((theme) => theme.value === productTemplate) || themeOptions[0]
   const themeColor = row.themeColor || selectedTheme.color
@@ -711,7 +738,7 @@ const openDisplayDialog = async (row, section = 'layout') => {
     ...(res.data || {}),
     pageLayouts: normalizePageLayouts(res.data || {}),
     showHomeCategories: Number(res.data?.showHomeCategories ?? 1) === 0 ? 0 : 1,
-    homeModules,
+    homeModules, homeDesign,
     colors: hydrateThemeColors(selectedTheme, themeColor, extra.colors),
     colorModes: normalizeColorModes(extra.colorModes),
     bottomNav,
@@ -730,6 +757,7 @@ const openDisplayDialog = async (row, section = 'layout') => {
     categoryGuideQuickEntriesEnabled: Number(res.data?.categoryGuideQuickEntriesEnabled ?? extra.categoryGuideModules?.quickEntries ?? 1) === 0 ? 0 : 1,
     categoryGuidePopularProductsEnabled: Number(res.data?.categoryGuidePopularProductsEnabled ?? extra.categoryGuideModules?.popularProducts ?? 1) === 0 ? 0 : 1,
   }
+  initialBrand = brandSnapshot(displayForm.value)
   displayDialogVisible.value = true
   await nextTick()
   initializingDisplay.value = false
@@ -820,7 +848,9 @@ const previewFeatureModules = computed(() => orderedPreviewModules.value.filter(
 }))
 const showPreviewLive = computed(() => previewFeatureModules.value.some((module) => module.type === 'live'))
 const showPreviewNewArrivals = computed(() => previewFeatureModules.value.some((module) => module.type === 'newArrivals'))
-const isPreviewFeatureAnchor = (module) => module?.type === previewFeatureModules.value[0]?.type
+const isPreviewFeatureAnchor = (module) => displayForm.value.homeDesign
+  ? previewFeatureModules.value.includes(module)
+  : module?.type === previewFeatureModules.value[0]?.type
 const previewFeatureOrder = (type) => previewFeatureModules.value.findIndex((module) => module.type === type) + 1
 const visiblePreviewCategories = computed(() => categories.value.filter((category) => Number(categoryDraft.value[category.id] ?? 1) === 1))
 const visiblePreviewNav = computed(() => (displayForm.value.bottomNav || []).filter((nav) => nav.enabled !== false))
@@ -863,9 +893,28 @@ const openPreviewNav = (type) => {
   }
 }
 
+const applyHomePatch = (patch) => {
+  Object.assign(displayForm.value, patch)
+  previewPage.value = 'home'
+}
+const enableHomeDesign = () => {
+  displayForm.value.homeDesign ||= emptyHomeDesign()
+  previewPage.value = 'home'
+}
+const changeProductColumns = (value) => {
+  enableHomeDesign()
+  displayForm.value.homeDesign.productLayout = value
+}
+const toggleHomeModule = (module, enabled) => {
+  enableHomeDesign()
+  module.enabled = enabled
+  if (module.type === 'category') displayForm.value.showHomeCategories = enabled ? 1 : 0
+}
+
 const moveModule = (index, direction) => {
   const next = index + direction
   if (next < 0 || next >= displayForm.value.homeModules.length) return
+  enableHomeDesign()
   const modules = displayForm.value.homeModules
   ;[modules[index], modules[next]] = [modules[next], modules[index]]
   modules.forEach((module, itemIndex) => { module.sort = itemIndex + 1 })
@@ -880,6 +929,8 @@ const reorderItems = (items, from, to) => {
 const startModuleDrag = (index) => { draggingModuleIndex.value = index }
 const dropModule = (index) => {
   const modules = displayForm.value.homeModules || []
+  if (draggingModuleIndex.value == null || draggingModuleIndex.value === index) return
+  enableHomeDesign()
   reorderItems(modules, draggingModuleIndex.value, index)
   modules.forEach((module, itemIndex) => { module.sort = itemIndex + 1 })
   draggingModuleIndex.value = null
@@ -933,6 +984,12 @@ const submitDisplayConfig = async () => {
   const tenantId = currentTenant.value?.id || displayForm.value?.tenantId
   if (!tenantId) {
     ElMessage.error('未找到商城配置，请关闭后重新打开装修工作台')
+    return
+  }
+  const problem = displayForm.value.homeDesign && designProblem(displayForm.value)
+  if (problem) {
+    activeEditSection.value = 'home'
+    ElMessage.warning(problem)
     return
   }
   const windowDays = Number(displayForm.value.newArrivalWindowDays)
@@ -995,7 +1052,8 @@ const submitDisplayConfig = async () => {
       extraConfigJson: JSON.stringify({
         ...displayExtraBase.value,
         pageLayouts: normalizePageLayouts(form),
-        homeModules: form.homeModules,
+        ...(form.homeDesign ? { homeDesign: form.homeDesign } : {}),
+        homeModules: form.homeDesign ? form.homeModules : form.homeModules.filter(m => m.type !== 'story'),
         colors: form.colors,
         colorModes: normalizeColorModes(form.colorModes),
         bottomNav,
@@ -1037,7 +1095,8 @@ const submitDisplayConfig = async () => {
       brandCultureContent: form.brandCultureContent?.trim() || null,
     }
     // 资料与视觉配置按顺序保存，确保每个历史版本都是完整一致的商城快照。
-    const tenantResult = await saveTenant(tenantPayload, { silentError: true })
+    const tenantResult = brandSnapshot(form) !== initialBrand
+      ? await saveTenant(tenantPayload, { silentError: true }) : {}
     const displayResult = await saveDisplayConfig(payload, { silentError: true })
     if (tenantResult.data) {
       currentTenant.value = { ...currentTenant.value, ...tenantResult.data }
@@ -1876,4 +1935,25 @@ onMounted(async () => {
 .preview-detail>div,.preview-detail>small{display:block;padding:12px 16px}.preview-detail b,.preview-category-list p{color:var(--preview-price)}
 .preview-category-list{padding:12px}.preview-category-list article{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--preview-line);align-items:center}
 .preview-category-list article>img{width:64px;height:64px;object-fit:cover;border-radius:6px}.preview-category-list strong{font-size:13px;font-weight:500}
+.home-shortcut { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:14px; margin-bottom:12px; border:1px solid #dbe4fc; background:#f5f8ff; border-radius:9px; }
+.home-shortcut small { display:block; color:#5d6982; line-height:1.5; margin-top:4px; }
+.module-list-sortable .module-item { flex-wrap:wrap; }
+.module-list-sortable .module-item strong { min-width:60px; }
+.story-editor { flex-basis:100%; display:grid; gap:8px; }
+.mobile-preview-story { margin:0 10px 10px; padding:14px; display:grid; gap:5px; background:color-mix(in srgb,var(--preview-color) 7%,var(--preview-card-bg)); border-radius:11px; overflow-wrap:anywhere; color:var(--preview-text); }
+.mobile-preview-story strong { font-size:15px; }
+.mobile-preview-story span { font-size:12px; white-space:pre-line; }
+[data-home-style="story"] .mobile-preview-story { text-align:center; }
+[data-home-style="story"] .mobile-preview-story strong { font-family:"Songti SC",serif; letter-spacing:1px; }
+[data-home-style="story"] .live-preview-banner { margin-inline:16px; }
+[data-home-style="focus"] .live-preview-banner,[data-home-style="focus"] .live-preview-banner img { min-height:72px; height:72px; }
+[data-home-style="focus"] .mobile-preview-heading strong { font-size:15px; color:var(--preview-color); }
+[data-home-style="catalog"] .live-preview-categories { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+[data-home-style="catalog"] .mobile-preview-category { display:flex; align-items:center; gap:7px; background:var(--preview-card-bg); border-radius:8px; padding:6px; }
+[data-home-style="catalog"] .mobile-preview-category > span { flex-shrink:0; }
+.mobile-preview-products[data-arrangement="double"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.mobile-preview-products[data-arrangement="single"] { grid-template-columns:minmax(0,1fr); }
+[data-arrangement="single"] .mobile-preview-product { grid-template-columns:80px minmax(0,1fr); align-items:center; }
+[data-arrangement="single"] .mobile-preview-product > * { grid-column:2; }
+[data-arrangement="single"] .mobile-preview-product > :is(img,i) { grid-column:1; grid-row:1 / span 4; height:80px; }
 </style>

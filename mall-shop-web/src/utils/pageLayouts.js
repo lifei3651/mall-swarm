@@ -44,3 +44,52 @@ export const hasEmptyDirectoryLayout = (config = {}) => {
   })
   return empty && ['shared', ...LAYOUT_PLATFORMS].some(platform => resolvePageLayouts(config, platform).category === 'directory')
 }
+
+// Only the published, versioned presentation can affect a storefront. Template
+// drafts, unsupported versions and arbitrary CSS class names are never applied.
+export function resolveHomeDesign(config = {}) {
+  const design = object(extra(object(config)).homeDesign)
+  if (design.version !== 1) return null
+  const story = object(design.story)
+  const text = (value, max) => typeof value === 'string' ? Array.from(value.trim()).slice(0, max).join('') : ''
+  return {
+    version: 1,
+    style: ['story', 'focus', 'catalog'].includes(design.style) ? design.style : 'classic',
+    productLayout: ['single', 'double'].includes(design.productLayout) ? design.productLayout : 'auto',
+    story: { title: text(story.title, 24), subtitle: text(story.subtitle, 60) },
+  }
+}
+
+// Keep the mini-program's original module defaults and legacy discovery split.
+// New designs share this ordering across all clients, even after restoring a version.
+const homeTypes = ['banner', 'notice', 'category', 'live', 'newArrivals', 'trust', 'products', 'story']
+function shown(value, fallback = true) {
+  if ([false, 0, '0', 'false'].includes(value)) return false
+  if ([true, 1, '1', 'true'].includes(value)) return true
+  return fallback
+}
+export function resolveHomeSections(config = {}, design = resolveHomeDesign(config)) {
+  config = object(config)
+  const ext = extra(config)
+  const source = Array.isArray(config.homeModules) && config.homeModules.length ? config.homeModules : ext.homeModules
+  const saved = new Map()
+  for (const item of Array.isArray(source) ? source : []) {
+    if (!item) continue
+    const items = item.type === 'discovery' ? [{ ...item, type: 'live' }, { ...item, type: 'newArrivals', sort: Number(item.sort || 4) + .1 }] : [item]
+    for (const entry of items) if (homeTypes.includes(entry.type) && !saved.has(entry.type)) saved.set(entry.type, entry)
+  }
+  const visible = {
+    category: shown(config.showHomeCategories ?? ext.showHomeCategories),
+    trust: shown(config.showTrustStrip ?? ext.showTrustStrip, false),
+    live: shown(config.liveSquareEnabled ?? ext.liveSquareEnabled),
+    newArrivals: shown(config.newArrivalsEnabled ?? ext.newArrivalsEnabled),
+    story: Boolean(design?.story.title),
+  }
+  return homeTypes.map((type, i) => {
+    const item = saved.get(type) || {}
+    const sort = Number(item.sort)
+    return { type, enabled: shown(item.enabled, type !== 'story') && visible[type] !== false, sort: Number.isFinite(sort) && sort > 0 ? sort : i + 1 }
+  }).sort((a, b) => a.sort - b.sort)
+    // Keep a hidden products slot for temporary search/category results.
+    .filter(item => item.enabled || (design && item.type === 'products'))
+}

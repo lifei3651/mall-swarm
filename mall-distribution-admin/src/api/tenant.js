@@ -90,3 +90,15 @@ export function restoreTenantConfigVersion(tenantId, versionId) {
     method: 'post',
   })
 }
+
+export function listHomeTemplates(tenantId) {
+  return request({ url: `/distribution/tenant/${tenantId}/home-templates`, method: 'get', silentError: true })
+}
+
+export function createHomeTemplate(tenantId, data) {
+  return request({ url: `/distribution/tenant/${tenantId}/home-templates`, method: 'post', data, silentError: true })
+}
+
+export function deleteHomeTemplate(tenantId, id) {
+  return request({ url: `/distribution/tenant/${tenantId}/home-templates/${id}`, method: 'delete', silentError: true })
+}

@@ -1,5 +1,5 @@
 // 与商城后台的 extraConfigJson 协议保持一致；装修不能改变交易权限或价格。
-const { resolvePageLayouts } = require('./h5-rules/pageLayouts')
+const { resolvePageLayouts, resolveHomeDesign, resolveHomeSections } = require('./h5-rules/pageLayouts')
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {}
 function extra(config = {}) {
   config = object(config)
@@ -38,23 +38,9 @@ function palette(brand = {}) {
   for (const key of ['priceColor', 'buttonBg']) if (colorModes[key] === 'theme') resolved[key] = primary
   return { ...resolved, primary, radius: preset[3] }
 }
-const moduleTypes = ['banner', 'notice', 'category', 'live', 'newArrivals', 'trust', 'products']
 function home(config = {}) {
-  config = object(config)
-  const ext = extra(config)
-  const source = Array.isArray(config.homeModules) && config.homeModules.length ? config.homeModules : ext.homeModules
-  const saved = new Map()
-  for (const item of Array.isArray(source) ? source : []) {
-    if (!item) continue
-    const items = item.type === 'discovery' ? [{ ...item, type: 'live' }, { ...item, type: 'newArrivals', sort: Number(item.sort || 4) + .1 }] : [item]
-    for (const entry of items) if (moduleTypes.includes(entry.type) && !saved.has(entry.type)) saved.set(entry.type, entry)
-  }
-  const gates = { category: toggle(config.showHomeCategories ?? ext.showHomeCategories), trust: toggle(config.showTrustStrip ?? ext.showTrustStrip, false), live: toggle(config.liveSquareEnabled ?? ext.liveSquareEnabled), newArrivals: toggle(config.newArrivalsEnabled ?? ext.newArrivalsEnabled) }
-  const modules = moduleTypes.map((type, i) => {
-    const item = saved.get(type) || {}
-    return { type, enabled: toggle(item.enabled) && gates[type] !== false, sort: Number.isFinite(Number(item.sort)) && Number(item.sort) > 0 ? Number(item.sort) : i + 1 }
-  }).sort((a, b) => a.sort - b.sort).filter((item) => item.enabled)
-  return { homeModules: modules, layoutTemplate: resolvePageLayouts(config, 'mini').home }
+  const homeDesign = resolveHomeDesign(config)
+  return { homeModules: resolveHomeSections(config, homeDesign), homeDesign, layoutTemplate: resolvePageLayouts(config, 'mini').home }
 }
 const navDefaults = [['home', '首页', true], ['category', '分类', true], ['cart', '购物车', true], ['orders', '订单', false], ['profile', '我的', true]]
 function navigation(config = {}) {

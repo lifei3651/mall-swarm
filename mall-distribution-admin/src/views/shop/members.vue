@@ -81,10 +81,11 @@
         </template>
       </el-table-column>
       <el-table-column prop="lastLoginTime" label="最近登录时间" width="180"><template #default="{ row }">{{ formatDateTime(row.lastLoginTime) }}</template></el-table-column>
-      <el-table-column label="操作" fixed="right" width="210">
+      <el-table-column label="操作" fixed="right" width="224">
         <template #default="{ row }">
           <div class="operation-actions">
             <el-button type="primary" link @click="openProfile(row, 'view')">查看</el-button>
+            <el-button type="primary" link @click="openInvitationPath(row)">邀请路径</el-button>
             <el-button type="success" link @click="openProfile(row, 'edit')">编辑</el-button>
             <el-button :type="row.status === 1 ? 'warning' : 'success'" link @click="toggleStatus(row)">
               {{ row.status === 1 ? '禁用' : '启用' }}
@@ -104,6 +105,10 @@
       @current-change="fetchMembers"
       @size-change="fetchMembers"
     />
+
+    <el-drawer v-model="pathVisible" title="当前邀请路径" size="min(680px, 100vw)" append-to-body destroy-on-close>
+      <InvitationPath v-if="pathVisible" :member-id="pathMemberId" :can-manage-distribution="canManageDistribution" />
+    </el-drawer>
 
     <el-dialog
       v-model="profileVisible"
@@ -165,6 +170,9 @@
               <el-descriptions-item label="昵称">{{ profile.member?.nickname || '-' }}</el-descriptions-item>
               <el-descriptions-item label="邀请人会员名称">{{ currentMember.inviterUserId ? inviterDisplayName(currentMember) : '无' }}</el-descriptions-item>
               <el-descriptions-item label="邀请人手机号">{{ currentMember.inviterPhone || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="当前邀请关系">
+                <el-button type="primary" link @click="openInvitationPath(currentMember)">查看邀请路径</el-button>
+              </el-descriptions-item>
               <el-descriptions-item label="账号状态">{{ accountStatusName(currentMember) }}</el-descriptions-item>
               <el-descriptions-item v-if="canManageDistribution" label="推广资格">{{ currentMember.promotionActivated ? '已进入奖金体系' : '尚未进入奖金体系' }}</el-descriptions-item>
               <el-descriptions-item v-if="canManageDistribution" label="当前卡级">{{ currentMember.promotionActivated ? levelName(currentMember.agentLevel) : '-' }}</el-descriptions-item>
@@ -437,6 +445,7 @@ import { useSearchAutoRestore } from '@/utils/searchAutoRestore'
 import { isValidMainlandPhone, normalizeMainlandPhone } from '@/utils/phone'
 import { formatDateTime, formatDateTimeCell } from '@/utils/dateTime'
 import { customerBonusName } from '@/utils/customerBonus'
+import InvitationPath from './InvitationPath.vue'
 
 const loading = ref(false)
 const route = useRoute()
@@ -449,6 +458,12 @@ const canReadFinance = store.hasPermission('finance:read')
 const canManageCommission = store.hasPermission('commission:manage')
 const canViewOrders = store.hasPermission('shop:order')
 const canHandleAfterSale = store.hasPermission('shop:aftersale')
+const pathVisible = ref(false)
+const pathMemberId = ref(null)
+const openInvitationPath = (row) => {
+  pathMemberId.value = row.id
+  pathVisible.value = true
+}
 const profileLoading = ref(false)
 const profileVisible = ref(false)
 const profileMode = ref('view')
@@ -553,11 +568,14 @@ const assetFlowSourceText = (row) => {
   }[row.bizType] || '其他余额变动')
 }
 
+let memberRequest = 0
 const fetchMembers = async () => {
+  const request = ++memberRequest
   const validation = validateMemberSearch(query.value.keyword)
   if (!validation.valid) {
     members.value = []
     pagination.value.total = 0
+    loading.value = false
     searchFeedback.value = validation.message
     memberEmptyText.value = '请修改搜索内容后重新查询'
     return
@@ -575,10 +593,16 @@ const fetchMembers = async () => {
       pageNum: pagination.value.page,
       pageSize: pagination.value.size,
     })
+    if (request !== memberRequest) return
     members.value = res.data?.list || []
     pagination.value.total = res.data?.total || 0
+  } catch {
+    if (request !== memberRequest) return
+    members.value = []
+    pagination.value.total = 0
+    memberEmptyText.value = '会员查询失败，请重试'
   } finally {
-    loading.value = false
+    if (request === memberRequest) loading.value = false
   }
 }
 
