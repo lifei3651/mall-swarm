@@ -5,7 +5,10 @@ import com.macro.mall.common.exception.Asserts;
 import com.macro.mall.common.tenant.TenantContext;
 import com.macro.mall.distribution.dao.DmsShopMemberDao;
 import com.macro.mall.distribution.dao.DmsShopMemberDao.InvitationEdge;
+import com.macro.mall.distribution.util.MemberAccountUtils;
+import com.macro.mall.distribution.util.PhoneNumberUtils;
 import com.macro.mall.distribution.vo.AdminInvitationPathVO;
+import com.macro.mall.distribution.vo.AdminInvitationPathVO.LookupMember;
 import com.macro.mall.distribution.vo.AdminInvitationPathVO.Member;
 import com.macro.mall.distribution.vo.AdminMemberVO;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +31,26 @@ import java.util.Set;
 public class AdminInvitationPathService {
     public enum Scope { UPSTREAM, DIRECT, TEAM }
 
+    private static final String MAX_MEMBER_ID = Long.toString(Long.MAX_VALUE);
     private final DmsShopMemberDao memberDao;
+
+    @Transactional(readOnly = true)
+    public List<LookupMember> lookup(String keyword) {
+        if (TenantContext.getTenantId() != 1L) Asserts.fail(ResultCode.FORBIDDEN);
+        String term = keyword == null ? "" : keyword.strip();
+        if (!term.matches("[1-9][0-9]{0,18}")
+                || (term.length() == MAX_MEMBER_ID.length() && term.compareTo(MAX_MEMBER_ID) > 0)) {
+            Asserts.fail("请输入有效会员 ID 或完整手机号");
+        }
+        String phone = PhoneNumberUtils.isValidMainlandMobile(term) ? term : null;
+        return memberDao.lookupInvitationMembers(Long.parseLong(term), phone).stream()
+                .map(row -> {
+                    String nickname = row.getNickname();
+                    if (nickname != null) nickname = nickname.replaceAll("(1[3-9][0-9])[0-9]{4}([0-9]{4})", "$1****$2");
+                    return new LookupMember(row.getId().toString(), nickname, MemberAccountUtils.maskPhone(row.getPhone()));
+                })
+                .toList();
+    }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public AdminInvitationPathVO query(long id, Scope scope, int pageNum, int pageSize, String keyword,

@@ -7,6 +7,8 @@ public record AdminInvitationPathVO(Member member, Member inviter, Member topInv
                                     int ancestorCount, String warning, List<Member> list,
                                     int total, int pageNum, int pageSize) {
 
+    public record LookupMember(String id, String nickname, String phone) {}
+
     public record Member(String id, String memberAccount, String phone, String nickname,
                          Integer promotionActivated, int depth, String inviterId,
                          String inviterName, String inviterMemberAccount, String inviterPhone,

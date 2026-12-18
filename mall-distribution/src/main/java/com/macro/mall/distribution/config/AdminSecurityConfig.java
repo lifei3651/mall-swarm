@@ -192,6 +192,7 @@ public class AdminSecurityConfig implements WebMvcConfigurer {
             if (path.matches("/shop/admin/members/[^/]+/payment-password/unlock")) return "解除会员支付密码锁定";
             if (path.matches("/shop/admin/members/[^/]+/phone")) return "修改会员登录手机号";
             if (path.matches("/shop/admin/members/[^/]+/login-password")) return "重置会员登录密码";
+            if (path.equals("/shop/admin/members/invitation-lookup")) return "查询会员邀请关系";
             if (path.equals("/shop/admin/members") && HttpMethod.POST.matches(method)) return "后台新增商城会员";
             if (path.equals("/distribution/assets/issue")) return "直接增加会员余额";
             if (path.equals("/distribution/assets/deduct")) return "直接扣减会员余额";

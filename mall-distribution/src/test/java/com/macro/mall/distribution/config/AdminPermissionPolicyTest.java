@@ -14,6 +14,9 @@ class AdminPermissionPolicyTest {
         String path = "/shop/admin/members/42/invitation-path";
         assertEquals("shop:member", AdminPermissionPolicy.requiredPermission("GET", path));
         assertFalse(AdminSecurityConfig.AdminSecurityInterceptor.isMerchantWorkspaceRequest("GET", path));
+        String lookup = "/shop/admin/members/invitation-lookup";
+        assertEquals("shop:member", AdminPermissionPolicy.requiredPermission("POST", lookup));
+        assertFalse(AdminSecurityConfig.AdminSecurityInterceptor.isMerchantWorkspaceRequest("POST", lookup));
     }
 
     @Test

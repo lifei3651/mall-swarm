@@ -193,6 +193,17 @@
         ORDER BY m.create_time DESC
     </select>
 
+    <!-- 主键和手机号分别等值查找。11 位数字可能同时指向两个人，同一人仅返回一次。 -->
+    <select id="lookupInvitationMembers" resultType="com.macro.mall.distribution.vo.AdminMemberVO">
+        SELECT id, nickname, phone FROM dms_shop_member
+        WHERE id = #{id} AND system_account = 0
+        <if test="phone != null">
+            UNION ALL
+            SELECT id, nickname, phone FROM dms_shop_member
+            WHERE phone = #{phone} AND id != #{id} AND system_account = 0
+        </if>
+    </select>
+
     <!-- 关键词只标记命中行，不能过滤掉路径中间节点或改变实际团队人数。 -->
     <select id="selectInvitationEdges" resultType="com.macro.mall.distribution.dao.DmsShopMemberDao$InvitationEdge">
         SELECT id, user_id AS userId, inviter_id AS inviterUserId,

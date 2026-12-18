@@ -32,6 +32,7 @@
         <el-form-item>
           <el-button type="primary" :icon="Search" :loading="loading" @click="handleSearch">查询</el-button>
           <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
+          <el-button :icon="Share" @click="openInvitationPath()">邀请关系图</el-button>
           <el-button type="success" :icon="Plus" @click="openCreate">新增商城账号</el-button>
         </el-form-item>
       </el-form>
@@ -106,8 +107,8 @@
       @size-change="fetchMembers"
     />
 
-    <el-drawer v-model="pathVisible" title="当前邀请路径" size="min(680px, 100vw)" append-to-body destroy-on-close>
-      <InvitationPath v-if="pathVisible" :member-id="pathMemberId" :can-manage-distribution="canManageDistribution" />
+    <el-drawer v-model="pathVisible" title="邀请关系查询" size="min(960px, 100vw)" append-to-body destroy-on-close>
+      <InvitationPath v-if="pathVisible" :member-id="pathMemberId" :start-in-map="startInMap" :can-manage-distribution="canManageDistribution" />
     </el-drawer>
 
     <el-dialog
@@ -171,7 +172,7 @@
               <el-descriptions-item label="邀请人会员名称">{{ currentMember.inviterUserId ? inviterDisplayName(currentMember) : '无' }}</el-descriptions-item>
               <el-descriptions-item label="邀请人手机号">{{ currentMember.inviterPhone || '-' }}</el-descriptions-item>
               <el-descriptions-item label="当前邀请关系">
-                <el-button type="primary" link @click="openInvitationPath(currentMember)">查看邀请路径</el-button>
+                <el-button type="primary" link @click="openInvitationPath(currentMember, false)">查看邀请路径</el-button>
               </el-descriptions-item>
               <el-descriptions-item label="账号状态">{{ accountStatusName(currentMember) }}</el-descriptions-item>
               <el-descriptions-item v-if="canManageDistribution" label="推广资格">{{ currentMember.promotionActivated ? '已进入奖金体系' : '尚未进入奖金体系' }}</el-descriptions-item>
@@ -434,7 +435,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Refresh, Search } from '@element-plus/icons-vue'
+import { Plus, Refresh, Search, Share } from '@element-plus/icons-vue'
 import { createShopMember, getShopMemberProfile, listShopMembers, resetShopMemberLoginPassword, unlockShopMember, unlockShopMemberPaymentPassword, updateShopMemberLevel, updateShopMemberPhone, updateShopMemberStatus } from '@/api/shop'
 import { getPersonProfile } from '@/api/audit'
 import { useAppStore } from '@/store'
@@ -460,8 +461,10 @@ const canViewOrders = store.hasPermission('shop:order')
 const canHandleAfterSale = store.hasPermission('shop:aftersale')
 const pathVisible = ref(false)
 const pathMemberId = ref(null)
-const openInvitationPath = (row) => {
-  pathMemberId.value = row.id
+const startInMap = ref(true)
+const openInvitationPath = (row, showMap = true) => {
+  startInMap.value = showMap
+  pathMemberId.value = row?.id ?? null
   pathVisible.value = true
 }
 const profileLoading = ref(false)

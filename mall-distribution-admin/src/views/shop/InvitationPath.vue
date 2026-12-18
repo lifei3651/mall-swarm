@@ -1,17 +1,35 @@
 <template>
   <section ref="panel" class="invitation-path" aria-label="邀请关系查询">
-    <div class="path-heading">
+    <div class="explorer-tools">
+      <InvitationLookup v-if="isMap" :key="query?.id" @locate="locate" />
+      <span v-else class="list-hint">按上级、直推或全部下级筛选名单</span>
+      <div class="view-tabs" role="group" aria-label="查看方式">
+        <button type="button" :aria-pressed="isMap" @click="changeScope('MAP')">
+          <el-icon><Share /></el-icon>关系图
+        </button>
+        <button type="button" :aria-pressed="!isMap" :disabled="!query" @click="isMap && changeScope('UPSTREAM')">
+          <el-icon><List /></el-icon>名单
+        </button>
+      </div>
+    </div>
+    <div v-if="!query" class="map-start">
+      <el-icon><Share /></el-icon>
+      <strong>输入会员 ID 或手机号，查看邀请关系</strong>
+      <span>可逐级展开直推，查看每个人的上级和全部下级人数。</span>
+    </div>
+    <div v-if="query" class="path-heading">
       <span>当前绑定关系，历史订单归属以支付时记录为准</span>
       <div v-if="history.length" class="navigation">
         <el-button link type="primary" :icon="ArrowLeft" @click="back()">返回上一人</el-button>
         <el-button v-if="history.length > 1" link type="primary" @click="back(true)">回到起点</el-button>
       </div>
     </div>
-    <template v-if="result">
+    <template v-if="result && !isMap">
       <div class="profile" :class="{ extended: result.topInviter && result.ancestorCount > 1 }">
         <div>
           <span class="caption">当前会员</span>
           <strong>{{ nameOf(result.member) }}</strong>
+          <span class="caption">ID {{ result.member.id }}</span>
           <span class="caption">{{ maskedPhone(result.member.phone) }}</span>
         </div>
         <div>
@@ -55,6 +73,8 @@
       {{ failure }}
       <el-button type="primary" link @click="load(query)">重新查询</el-button>
     </div>
+    <InvitationMap v-else-if="isMap && result" :key="query.id" :result="result"
+      @visit="visit" @locate="locate" @page="pageNum => query = { ...query, pageNum }" />
     <template v-else-if="result">
       <div v-if="!result.list.length" class="feedback">
         {{ query.keyword ? '当前范围内没有匹配的会员' : scope.empty }}
@@ -98,15 +118,17 @@
 
 <script setup>
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { ArrowLeft, ArrowRight, Search } from '@element-plus/icons-vue'
-import { getShopMemberInvitationPath } from '@/api/shop'
+import { ArrowLeft, ArrowRight, List, Search, Share } from '@element-plus/icons-vue'
+import { fetchInvitationPage, formatCount, listSize as pageSize, maskedPhone, nameOf } from '@/utils/invitationPath'
+import InvitationMap from './InvitationMap.vue'
+import InvitationLookup from './InvitationLookup.vue'
 import { useSearchAutoRestore } from '@/utils/searchAutoRestore'
 
 const props = defineProps({
-  memberId: { type: [Number, String], required: true },
+  memberId: [Number, String],
+  startInMap: Boolean,
   canManageDistribution: Boolean,
 })
-const pageSize = 20
 const scopes = [
   { key: 'UPSTREAM', label: '上级路径', count: 'ancestorCount', hint: '从直属邀请人逐级向上', empty: '暂无上级邀请人' },
   { key: 'DIRECT', label: '直推', count: 'directCount', hint: '由当前会员直接邀请的顾客', empty: '暂无直推顾客' },
@@ -115,6 +137,7 @@ const scopes = [
 const downstream = scopes.slice(1)
 const panel = ref(null)
 const query = shallowRef(null)
+const isMap = computed(() => !query.value || query.value.scope === 'MAP')
 const scope = computed(() => scopes.find(item => item.key === query.value.scope))
 const history = ref([])
 const draft = ref('')
@@ -123,13 +146,6 @@ const loading = ref(false)
 const failure = ref('')
 let sequence = 0
 
-const formatCount = count => count == null ? '—' : count.toLocaleString('zh-CN')
-const maskedPhone = phone => phone ? String(phone).replace(/^(\d{3})\d+(\d{4})$/, '$1****$2') : '未设置手机号'
-const nameOf = row => {
-  const name = row.nickname?.trim()
-  if (name && name !== row.phone) return name
-  return row.memberAccount && row.memberAccount !== row.phone ? row.memberAccount : '会员 #' + row.id
-}
 const nameOfInviter = row => nameOf({
   id: row.inviterId, nickname: row.inviterName, phone: row.inviterPhone, memberAccount: row.inviterMemberAccount,
 })
@@ -142,14 +158,18 @@ const clearKeyword = () => load({ ...query.value, keyword: '', pageNum: 1 })
 const { markSearchApplied } = useSearchAutoRestore(() => draft.value, clearKeyword)
 const search = () => load({ ...query.value, keyword: draft.value.trim(), pageNum: 1 })
 const changeScope = key => {
-  if (query.value.scope !== key) load({ ...query.value, scope: key, keyword: '', pageNum: 1 })
+  if (query.value && query.value.scope !== key) load({ ...query.value, scope: key, keyword: '', pageNum: 1 })
 }
 
 const firstPage = (id, scope = 'UPSTREAM') => ({ id: String(id), scope, keyword: '', pageNum: 1 })
 const visit = (id, targetScope) => {
-  if (String(id) === query.value.id) return changeScope(targetScope || 'UPSTREAM')
-  history.value.push(query.value)
+  if (String(id) === query.value?.id) return changeScope(targetScope || 'UPSTREAM')
+  if (query.value) history.value.push(query.value)
   load(firstPage(id, targetScope))
+}
+const locate = id => {
+  if (String(id) === query.value?.id) return load(firstPage(id, 'MAP'))
+  visit(id, 'MAP')
 }
 const back = (toStart = false) => {
   const previous = history.value.splice(toStart ? 0 : -1)[0]
@@ -158,7 +178,7 @@ const back = (toStart = false) => {
 
 async function load(next) {
   const request = ++sequence
-  if (query.value?.id !== next.id) result.value = null
+  if (query.value?.id !== next.id || isMap.value) result.value = null
   query.value = next
   draft.value = next.keyword
   markSearchApplied(next.keyword)
@@ -167,16 +187,9 @@ async function load(next) {
   const drawer = panel.value?.closest('.el-drawer__body')
   if (drawer) drawer.scrollTop = 0
   try {
-    const { id, ...params } = next
-    const { data } = await getShopMemberInvitationPath(id, { ...params, pageSize })
+    const data = await fetchInvitationPage(next)
     if (sequence !== request) return
-    if (String(data?.member?.id) !== id || !Array.isArray(data.list) || data.list.length > pageSize ||
-        ![data.total, data.directCount, data.teamCount, data.ancestorCount].every(Number.isSafeInteger)) {
-      throw new Error('邀请关系数据不完整')
-    }
-    // 关系调整后原页可能已超出范围，返回最后一页。
-    const lastPage = Math.max(1, Math.ceil(data.total / pageSize))
-    if (next.pageNum > lastPage) return load({ ...next, pageNum: lastPage })
+    query.value = { ...next, pageNum: data.pageNum }
     result.value = data
   } catch (error) {
     if (sequence !== request) return
@@ -189,13 +202,37 @@ async function load(next) {
 
 watch(() => props.memberId, id => {
   history.value = []
-  load(firstPage(id))
+  if (id == null) {
+    sequence++
+    query.value = result.value = null
+    failure.value = ''
+    loading.value = false
+  } else {
+    load(firstPage(id, props.startInMap ? 'MAP' : 'UPSTREAM'))
+  }
 }, { immediate: true })
 onBeforeUnmount(() => { sequence++ })
 </script>
 
 <style scoped>
 .invitation-path { color:var(--admin-text); font-size:14px; line-height:1.55; overflow-wrap:anywhere; }
+.explorer-tools { display:grid; align-items:start; grid-template-columns:minmax(0,1fr) auto; gap:12px; margin-bottom:14px; }
+.list-hint { align-self:center; font-weight:600; }
+.view-tabs { display:flex; gap:2px; border-radius:8px; padding:3px; background:var(--admin-bg); }
+.view-tabs button {
+  display:flex; align-items:center; justify-content:center; gap:5px; color:var(--admin-muted);
+  padding:0 14px; min-height:28px; border:none; background:none; cursor:pointer; font-size:13px; border-radius:6px;
+}
+.view-tabs button[aria-pressed=true] { background:#fff; color:var(--admin-primary); font-weight:600; box-shadow:var(--admin-panel-shadow); }
+.view-tabs button:disabled { cursor:default; opacity:.6; }
+.map-start { display:grid; justify-items:center; text-align:center; gap:10px; border-radius:12px; background:var(--admin-subtle); padding:90px 18px; color:var(--admin-muted); }
+.map-start strong { color:var(--admin-text); font-size:16px; }
+.map-start .el-icon { color:var(--admin-primary); border-radius:14px; background:var(--admin-primary-soft); width:54px; height:54px; font-size:26px; margin-bottom:8px; }
+@media(max-width:600px) {
+  .explorer-tools { grid-template-columns:minmax(0,1fr); gap:8px; }
+  .view-tabs button { flex:1; }
+  .list-hint { display:none; }
+}
 .path-heading, .path-caption, .feedback, .navigation {
   display:flex; align-items:center; gap:8px; flex-wrap:wrap;
 }

@@ -9,9 +9,13 @@ import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/shop/admin/members")
@@ -19,6 +23,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminMemberInvitationController {
     private final AdminInvitationPathService invitationPathService;
     private final AdminAuthService adminAuthService;
+
+    public record InvitationLookup(String keyword) {}
+
+    @Operation(summary = "按会员 ID 或完整手机号精确定位邀请关系")
+    @PostMapping("/invitation-lookup")
+    public CommonResult<List<AdminInvitationPathVO.LookupMember>> lookup(@RequestBody InvitationLookup input) {
+        return CommonResult.success(invitationPathService.lookup(input.keyword()));
+    }
 
     @Operation(summary = "查看会员当前邀请路径、直推和全部下级")
     @GetMapping("/{id}/invitation-path")

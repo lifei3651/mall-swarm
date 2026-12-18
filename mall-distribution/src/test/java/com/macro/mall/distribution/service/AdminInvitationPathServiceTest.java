@@ -2,13 +2,17 @@ package com.macro.mall.distribution.service;
 
 import com.macro.mall.common.exception.ApiException;
 import com.macro.mall.common.tenant.TenantContext;
+import com.macro.mall.distribution.controller.AdminMemberInvitationController;
 import com.macro.mall.distribution.vo.AdminInvitationPathVO;
+import com.macro.mall.distribution.vo.AdminInvitationPathVO.LookupMember;
 import com.macro.mall.distribution.vo.AdminInvitationPathVO.Member;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 
 import static com.macro.mall.distribution.service.AdminInvitationPathService.Scope.DIRECT;
@@ -17,6 +21,9 @@ import static com.macro.mall.distribution.service.AdminInvitationPathService.Sco
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -24,6 +31,62 @@ import static org.assertj.core.api.Assertions.tuple;
 class AdminInvitationPathServiceTest {
     @Autowired private JdbcTemplate db;
     @Autowired private AdminInvitationPathService service;
+    @Autowired private AdminMemberInvitationController controller;
+
+    @Test
+    void postsPhoneInBodyAndReturnsOnlyMaskedCandidateFieldsWithLosslessId() throws Exception {
+        member(6520, null, "小青");
+        db.update("UPDATE dms_shop_member SET id = 9007199254740993 WHERE id = 6520");
+        MockMvcBuilders.standaloneSetup(controller).build()
+                .perform(post("/shop/admin/members/invitation-lookup").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"keyword\":\"13000006520\"}"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"code":200,"data":[{"id":"9007199254740993","nickname":"小青","phone":"130****6520"}]}
+                        """));
+    }
+
+    @Test
+    void locatesExactMemberIdsOrPhonesAcrossBranchesAndMasksPhoneNicknames() {
+        member(6500, null, "来源 13000006500");
+        member(6502, null, "系统账号");
+        db.update("UPDATE dms_shop_member SET id = 9007199254740993, status = 0 WHERE id = 6500");
+        db.update("UPDATE dms_shop_member SET system_account = 1 WHERE id = 6502");
+        LookupMember expected = new LookupMember("9007199254740993", "来源 130****6500", "130****6500");
+        assertThat(service.lookup(" 9007199254740993 ")).containsExactly(expected);
+        assertThat(service.lookup("13000006500")).containsExactly(expected);
+        assertThat(service.lookup("66500")).isEmpty(); // user_id
+        assertThat(service.lookup("130000065")).isEmpty();
+        assertThat(service.lookup("6502")).isEmpty();
+        assertThat(service.lookup("13000006502")).isEmpty();
+        assertThat(service.lookup(Long.toString(Long.MAX_VALUE))).isEmpty();
+    }
+
+    @Test
+    void preservesBothIdAndPhoneHitsAndDeduplicatesTheSameAccount() {
+        member(6510, null, "手机号匹配");
+        member(6511, null, "会员 ID 匹配");
+        db.update("UPDATE dms_shop_member SET id = 13000006510 WHERE id = 6511");
+        assertThat(service.lookup("13000006510")).extracting(LookupMember::id)
+                .containsExactlyInAnyOrder("6510", "13000006510");
+        db.update("UPDATE dms_shop_member SET id = 13000006511 WHERE id = 13000006510");
+        assertThat(service.lookup("13000006511")).extracting(LookupMember::id).containsExactly("13000006511");
+    }
+
+    @Test
+    void rejectsInvalidLookupTermsAndOtherTenants() {
+        for (String invalid : new String[]{null, "", "  ", "+10", "-1", "0", "01", "130%", "123.0", "12 34",
+                "9223372036854775808", "1".repeat(20)}) {
+            assertThatThrownBy(() -> service.lookup(invalid)).isInstanceOf(ApiException.class)
+                    .hasMessageContaining("会员 ID");
+        }
+        try {
+            TenantContext.setTenantId(2L);
+            assertThatThrownBy(() -> service.lookup("6510")).isInstanceOf(ApiException.class);
+        } finally {
+            TenantContext.clear();
+        }
+    }
 
     @Test
     void followsInviterUserIdsThroughOrdinaryCustomersAndCountsDistinctMembers() {
@@ -144,6 +207,7 @@ class AdminInvitationPathServiceTest {
                        CASE WHEN X <= 12000 THEN 66400 ELSE X+799999 END
                 FROM SYSTEM_RANGE(1,24000)
                 """);
+        assertThat(service.lookup("18888124000")).extracting(LookupMember::id).containsExactly("724000");
         AdminInvitationPathVO lastDirect = service.query(6400, DIRECT, 120, 100, null, false);
         assertThat(lastDirect.directCount()).isEqualTo(12000);
         assertThat(lastDirect.teamCount()).isEqualTo(24000);

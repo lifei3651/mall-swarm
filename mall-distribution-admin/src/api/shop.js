@@ -404,6 +404,15 @@ export function getShopMemberProfile(id) {
   })
 }
 
+export function lookupInvitationMember(keyword) {
+  return request({
+    url: '/shop/admin/members/invitation-lookup',
+    method: 'post',
+    data: { keyword },
+    silentError: true,
+  })
+}
+
 export function getShopMemberInvitationPath(id, params) {
   return request({
     url: `/shop/admin/members/${id}/invitation-path`,
