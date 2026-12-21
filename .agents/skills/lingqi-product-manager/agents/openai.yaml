@@ -1,0 +1,4 @@
+interface:
+  display_name: "灵启商城产品经理"
+  short_description: "核查商城现状与版本边界，规划标准化交付，管理需求变更和验收"
+  default_prompt: "使用 $lingqi-product-manager 核查灵启商城基座现状，列出证据、影响、方案与验收标准，按已确认的任务范围执行。"
