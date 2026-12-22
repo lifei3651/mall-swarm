@@ -150,8 +150,9 @@ describe('商城订单取消入口', () => {
   it('物流批量发货同时提供预填发货表和独立空白导入模板', async () => {
     const source = await readFile(sourcePath, 'utf8')
 
-    expect(source).toContain("const showShipmentImportTools = computed(() => ['', 'PENDING_SHIPMENT'].includes(query.value.orderState) && merchantFulfillmentAllowed.value)")
-    expect(source.match(/v-if="showShipmentImportTools"/g)).toHaveLength(3)
+    expect(source).toMatch(/<template v-if="showShipmentTools">[\s\S]*?下载发货表[\s\S]*?下载导入模板/)
+    expect(source).toMatch(/<el-upload\s+v-if="canImportShipments"[^>]*:http-request="handleShipmentImport"/)
+    expect(source).toContain('<p v-if="canImportShipments">仅为现有')
     expect(source).toContain('仅为现有且可发货的订单导入物流，不会新建订单')
     expect(source).toContain('不可发货的行会跳过并列出原因')
     expect(source).toMatch(/\.order-batch-actions :deep\(\.el-form-item__content\)\s*\{[^}]*flex-wrap: wrap;/)
@@ -159,7 +160,7 @@ describe('商城订单取消入口', () => {
     expect(source).toContain('下载导入模板')
     expect(source).toContain('downloadOrderShipmentImportTemplate')
     expect(source).toContain('物流发货导入模板.xlsx')
-    expect(source).toContain('导单默认物流商')
+    expect(source).toContain('默认物流商')
     expect(source).toContain('getOrderLogisticsPreference')
     expect(source).toContain('updateOrderLogisticsPreference')
     expect(source).toContain('导入表物流公司留空时也使用该默认值')

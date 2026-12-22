@@ -9,6 +9,7 @@ import com.macro.mall.distribution.service.AdminUserService;
 import com.macro.mall.distribution.service.AdminStepUpService;
 import com.macro.mall.distribution.service.OperationLogService;
 import com.macro.mall.distribution.security.AdminContext;
+import com.macro.mall.distribution.security.MerchantStaffAction;
 import com.macro.mall.distribution.security.AdminSessionCookieService;
 import com.macro.mall.distribution.vo.AdminAuthVO;
 import com.macro.mall.distribution.vo.AdminStepUpTokenVO;
@@ -75,8 +76,15 @@ public class AdminAuthController {
     @Operation(summary = "高风险后台操作二次验证")
     @PostMapping("/step-up")
     public CommonResult<AdminStepUpTokenVO> stepUp(@Valid @RequestBody AdminStepUpDTO dto) {
-        adminAuthService.verifyPassword(AdminContext.get(), dto.getPassword());
-        return CommonResult.success(adminStepUpService.issue(AdminContext.get(), dto.getMethod(), dto.getPath()));
+        var actor = AdminContext.get();
+        String scope = dto.getPath();
+        if (actor.getMerchantId() != null) {
+            MerchantStaffAction action = MerchantStaffAction.parse(actor, dto.getMethod(), scope, dto.getStatus());
+            adminUserService.requireMerchantStaffTarget(action.targetId());
+            scope = action.binding();
+        }
+        adminAuthService.verifyPassword(actor, dto.getPassword());
+        return CommonResult.success(adminStepUpService.issue(actor, dto.getMethod(), scope));
     }
 
     @Operation(summary = "后台退出")

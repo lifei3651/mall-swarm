@@ -1,8 +1,8 @@
 # 04 · 核心业务流程、页面跳转与异常恢复
 
-基座 1.0.178（`925da410`）｜源码静态调查。图中箭头表示页面切换、跨角色交接或后台处理，具体点击入口看第一节。状态更新以接口回读和账务凭证为准。本文只记录可追溯路径与待验条件，未发起登录、下单、发货或资金操作。岗位边界见 [05 权限表](05-permissions.md)，其他版本见 [07 版本差异](07-editions.md)。
+基座 1.0.178，初查基线 `925da410`。2026-12-22 在 `d9950258` 基础上复核并修正 A01、D06、F02、I01。以下记录本地源码和隔离验证，未用真实账号下单、发货或操作资金，线上版本和真机表现未确认。图中箭头表示页面切换、跨角色交接或后台处理。状态更新以接口回读和账务凭证为准。岗位边界见 [05 权限表](05-permissions.md)，其他版本见 [07 版本差异](07-editions.md)。
 
-**交付前最值得先验的三个分支**是邀请开启后无来源注册、商户批量发货入口与权限是否一致、同单部分退款后的剩余履约和结算。前两处已有静态差异，第三处跨商品行、渠道、商户和财务，需要同一组订单证据。
+**交付前复核。** 按目标构建检查邀请开关与旧链接，按岗位检查首次改密、本店员工管理、单笔与批量发货。部分退款后的剩余履约和结算仍要用同一组订单逐行核对。强制邀请留在独立邀请版核查。
 
 ## 1. 页面跳转图
 
@@ -50,10 +50,12 @@ flowchart TD
   Q -->|有且带码| O[服务端尝试首次绑定]
   Q -->|有且无待绑定码| H[继续购物]
   Q -->|无| S{当前邀请能力}
-  S -->|已确认关闭| N[清理本地待选码]
+  S -->|一体 H5 读取失败| W[暂停注册，保留来源并重试]
+  W --> S
+  S -->|已确认关闭| N[忽略旧码，不新增邀请关系]
   S -->|开启| L{待选来源}
   L -->|先 A 后 B| X[核对两位邀请人并选择]
-  L -->|无邀请| Y[按无来源规则处理]
+  L -->|无邀请| Y[按已启用的默认人配置或无码注册]
   L -->|有效单码| Z[预览并确认邀请人]
   L -->|失效| V[重开分享、重填或清除]
   V --> L
@@ -73,9 +75,15 @@ flowchart TD
 
 |业务问题|当前判断|验收证据|
 |---|---|---|
-|当前商城能不能用邀请|`CustomerBusinessModePolicy.invitation` 要求有商城记录、`businessMode` 为空或空白、`invitationEnabled` 不为 0。显式 `NORMAL` 和 `AGENCY` 都不沿用这个存量分支。新建默认 `NORMAL` 且邀请关闭|后台 `/tenant/business-modes` 的保存值、`GET /shop/business-config` 的生效值、顾客实际能力三者逐一比对。代理规则草稿完整也不能证明资格和奖金已启用|
-|新客会归到谁名下|邀请开启时已有有效来源优先。没有来源时，开启默认邀请人则验证并使用默认码。没有默认邀请人时 `registrationInviter` 返回空，允许普通购物账号注册。错误码不能自动退回默认人。邀请关闭仍传码会被注册服务拒绝|**已见差距**，历史提出过必须邀请才能注册，现有开关无法单独保证这一点。将“允许邀请”“无来源用默认人”“无来源拒绝新客”分开列入方案评审，保持现有流程直至确认|
+|当前商城能不能用邀请|`CustomerBusinessModePolicy.invitation` 要求有商城记录、`businessMode` 为空或空白、`invitationEnabled` 不为 0。显式 `NORMAL` 和 `AGENCY` 都不沿用这个存量分支。新建默认 `NORMAL` 且邀请关闭。两种显式模式隐藏开关，页面和切换确认提示原邀请设置不生效，历史关系保留|后台 `/tenant/business-modes` 的保存值、`GET /shop/business-config` 的生效值、顾客实际能力三者逐一比对。代理规则草稿完整也不能证明资格和奖金已启用|
+|新客会归到谁名下|邀请开启时已有有效来源优先。没有来源时，开启默认邀请人则验证并使用默认码。没有默认邀请人时 `registrationInviter` 返回空，允许普通购物账号注册。错误码不能自动退回默认人。邀请关闭仍传码会被注册服务拒绝|基座沿用存量选填规则。C03 强制邀请仅在独立邀请版待核|
 |归属是否带来奖金|有效顾客可以有个人码。存量推广资格另有不开通、受邀开通、人工审核和首笔有效支付等路径。按已启用的规则、支付时资格与订单快照判断金额|`/members/list` 查看当前邀请人及下级，`/audit/orders` 追溯订单。首次补绑或后续移线不能据当前关系重算历史奖金。普通顾客购买不保证产生提成|
+
+**A01 模式切换与旧链接。** 初查怀疑新普通店能手动打开邀请，隔离验证排除了这一点。复现的是无业务数据的存量店切换到普通模式后，后台保留开启值而顾客生效值为关闭。已有业务时的切换保护继续生效。一体 H5 曾因旧链接预填并锁住邀请码，导致关闭邀请后无法注册。现按 `GET /shop/business-config` 的实际结果分支处理。
+
+- 明确关闭时不显示邀请栏，不预览、不带旧码注册，保留其他注册资料。仅影响本次注册，不改历史关系。
+- 开启时存量选填规则继续生效。带码链接预填、锁定并校验，失效码不能直接提交。
+- 读取失败或应答缺失、异常时暂缓注册，可重试，原账号登录仍可用。一体 H5 的修复范围不延伸至公开 H5、小程序或独立邀请版。
 
 ### 2.2 A 先分享，B 后分享
 
@@ -105,7 +113,11 @@ flowchart TD
   G --> H[已支付子订单]
   H --> I{归属、履约、售后和余量}
   I -->|不满足| J[平台接管或先处理售后]
-  I -->|允许| K[登记包裹或生成运单]
+  I -->|允许| V{发货账号与操作}
+  V -->|授权单笔| K[登记包裹或生成运单]
+  V -->|授权平台批量| Y[逐行核验，跳过重复和错误行]
+  Y -->|可发的行| K
+  V -->|商户批量或权限不明| Z[不显示导入，商户按权限逐单发货]
   K --> L{仍有未发数量}
   L -->|有| I
   L -->|无| M[顾客查物流并确认收货]
@@ -117,9 +129,11 @@ flowchart TD
 |商品配置与审核|`/shop/service-addresses` → `/shop/products` → `/shop/merchant-product-reviews`。`POST /shop/admin/products/{id}/submit-review`、`PUT /shop/admin/merchant-product-reviews/{id}/decision`|确认商品版本、规格、售价、结算依据、发退地址和库存。驳回返回原商品修改后重新提交。按顾客端可售结果验收|
 |商户单笔发货|`/merchant/home` → `/shop/orders`，`PUT /shop/admin/orders/{id}/ship`|核对订单、剩余件数、包裹与运单。履约被接管、在途售后或无余量先停止，不能用新运单规避原记录|
 |微信快递|`GET /shop/admin/wechat-express/options` → `POST /shop/admin/orders/{id}/wechat-express`|核对账号、服务和实际包裹参数。生成结果不明时先查订单及运单。已有外部运单可按手工流程登记|
-|下载发货表或空白模板|`GET /shop/admin/orders/shipment-template` 取待发货记录，`GET /shop/admin/orders/shipments/import-template` 取空白模板|商户工作区允许授权订单查询。前者须核对本店数据范围，超过 2,000 条先筛选。后者仅有表头和填写说明。下载不产生发货记录|
-|平台批量导入物流|全部或待发货页 → `POST /shop/admin/orders/shipments/import` → 分行结果|只处理已有订单。先核对成功与重复跳过的行，再修正失败行。**商户账号明确禁止该批量写入**，见 `config/AdminPermissionPolicyTest.java` 第 163–164 行。`orders.vue` 的 `showShipmentImportTools` 按页签及履约状态展示，可能让商户看见不能执行的导入按钮。隔离验收应核对商户入口提示，保留单笔发货与下载能力，不擅自放开批量权限|
+|下载发货表或空白模板|`GET /shop/admin/orders/shipment-template` 取待发货记录，`GET /shop/admin/orders/shipments/import-template` 取空白模板|下载和导入分权。授权商户在可履约时仍可下载两种表格、保存默认物流商和导出订单。发货表须核对本店数据范围，超过 2,000 条先筛选。空白模板仅有表头和填写说明。下载不产生发货记录|
+|平台批量导入物流|已确认身份且具备 `shop:order` 的平台账号 → 全部或待发货 → 选表确认 → `POST /shop/admin/orders/shipments/import` → 分行结果|确认前后检查导入资格。只处理已有订单，先核对成功与重复跳过的行，再修正失败行。商户曾看到导入按钮且提交被拒。现隐藏批量提交入口和导入说明，服务端保持拒绝商户批量写入|
 |顾客收货|`order-detail` → `POST /shop/orders/{id}/wechat-logistics-token` → `PUT /shop/orders/{id}/receive`|多个包裹逐一核对。物流插件异常时核对原运单和可用提示。完成后回读状态、售后期限和货款到期依据|
+
+**D06 隔离复测。** 浏览器用模拟接口核对平台、商户、全部由平台接管、混合、空表、加载失败和无订单权限七组场景。商户均未发送批量请求，平台取消后再确认只提交一次。可履约商户与授权平台账号都能下载两种表格并打开单笔发货流程。未核验真实包裹和物流通道。
 
 ## 4. 询价、建单和支付
 
@@ -217,13 +231,13 @@ flowchart TD
 
 ## 7. 验收样本与源码索引
 
-只在后续获准的隔离环境用虚拟身份和模拟资金验证。每组记录版本、模式、角色、动作、原交易与子单、行、包裹、售后号、状态、金额、失败恢复及回读证据，不记录真实身份或凭据。
+以下为分支验收清单，已说明的隔离验证仅覆盖对应场景。补测继续使用虚拟身份和模拟资金。每组记录版本、模式、角色、动作、原交易与子单、行、包裹、售后号、状态、金额、失败恢复及回读证据，不记录真实身份或凭据。
 
 |场景|最小对照组|完成标准|
 |---|---|---|
-|F01 邀请|存量开关开与关、显式普通及代理模式、无来源、默认人、A 后 B、过期、已绑定重访|页面提示、注册归属与后台查询一致。需要强制邀请的目标单独确认|
+|F01 邀请|存量开关开与关、显式普通及代理模式、无来源、默认人、A 后 B、过期、已绑定重访|关闭时一体 H5 旧码不阻断注册，配置异常可重试。页面提示、注册归属与后台查询一致|
 |F02 付款|首次余额设置取消与成功、微信取消与迟到通知、联合交易、重复点击|仅一次有效支付，余额、待付单和购物车行一致|
-|F03 发货|平台与商户、批量部分失败、跨店、分包、售后占用|平台正确行一次生效，失败行可定位。商户单笔和下载分测，批量导入无写入|
+|F03 发货|平台与商户、批量部分失败、跨店、分包、售后占用|平台正确行一次生效，失败行可定位。商户单笔和下载分测，批量入口不可见且直接请求被拒。平台确认中途失权不发送文件|
 |F04 售后|同单退一行、同一行退部分数量、券、运费、拒收、过期、退换地址变更|可退、已退和可发件数分别准确。退款金额与快照及渠道一致，换货无退款|
 |F05 财务|未到期、到期、售后暂停、结算前后退款、提现失败重试|原支付和冲回各可追溯，台账、货款及资产变更一致，无重复入账|
 
@@ -231,10 +245,10 @@ flowchart TD
 
 |对应章节|关键文件|
 |---|---|
-|1、2|`mall-mini-program/app.js`、`mall-mini-program/utils/invite.js`、`mall-mini-program/utils/login-invitation.js`、`mall-mini-program/utils/invitation-binding.js`、`mall-mini-program/utils/share.js`、`mall-shop-web/src/utils/invitationBinding.js`、`service/CustomerBusinessModePolicy.java`、`service/impl/TenantServiceImpl.java`、`service/impl/ShopAuthServiceImpl.java`、`service/WeChatMiniProgramMemberService.java`、`enums/PromotionJoinModeEnum.java`|
+|1、2|`mall-distribution-admin/src/views/tenant/business-modes.vue`、`mall-distribution-admin/src/utils/businessModeChanges.js`、`mall-shop-web/src/views/LoginView.vue`、`mall-mini-program/app.js`、`mall-mini-program/utils/invite.js`、`mall-mini-program/utils/login-invitation.js`、`mall-mini-program/utils/invitation-binding.js`、`mall-mini-program/utils/share.js`、`mall-shop-web/src/utils/invitationBinding.js`、`service/CustomerBusinessModePolicy.java`、`service/impl/TenantServiceImpl.java`、`service/impl/ShopAuthServiceImpl.java`、`service/WeChatMiniProgramMemberService.java`、`enums/PromotionJoinModeEnum.java`|
 |3|`mall-distribution-admin/src/views/shop/orders.vue`、`mall-distribution-admin/src/api/shop.js`、`config/AdminSecurityConfig.java`、`controller/ShopController.java`、`controller/MerchantController.java`、`service/impl/OrderShipmentServiceImpl.java`、`service/impl/MerchantProductReviewServiceImpl.java`|
 |4|`mall-mini-program/pages/checkout/index.js`、`mall-mini-program/utils/payment.js`、`service/impl/ShopServiceImpl.java` 的 `createCheckout` 与 `cancelOrder`|
 |5|`dto/ShopAfterSaleApplyDTO.java`、`service/impl/ShopAfterSaleServiceImpl.java`、`service/impl/ShopAfterSaleWindowPolicy.java`、`service/impl/ExternalRefundCoordinator.java`|
 |6|`service/impl/RefundCompletionAccountingService.java`、`service/impl/OrderRelationSnapshotServiceImpl.java`、`service/impl/MerchantServiceImpl.java`|
 
-商户批量导入权限断言来自 `mall-distribution/src/test/java/com/macro/mall/distribution/config/AdminPermissionPolicyTest.java`。复用测试入口包括 `mall-mini-program/tests/invite-share-flow.test.mjs`、`mall-mini-program/tests/optional-invitation-binding.test.mjs` 和 `mall-distribution/src/test/java/com/macro/mall/distribution/service/` 下的 `OptionalInvitationBindingTest.java`、`MultiMerchantCheckoutTest.java`、`OrderShipmentServiceTest.java`、`ExternalRefundCoordinatorTest.java`、`RefundCompletionAccountingServiceTest.java`、`MerchantSettlementServiceTest.java`。本次未运行这些测试。
+商户批量导入权限断言来自 `mall-distribution/src/test/java/com/macro/mall/distribution/config/AdminPermissionPolicyTest.java`。复用测试入口包括 `mall-mini-program/tests/invite-share-flow.test.mjs`、`mall-mini-program/tests/optional-invitation-binding.test.mjs` 和 `mall-distribution/src/test/java/com/macro/mall/distribution/service/` 下的 `OptionalInvitationBindingTest.java`、`MultiMerchantCheckoutTest.java`、`OrderShipmentServiceTest.java`、`ExternalRefundCoordinatorTest.java`、`RefundCompletionAccountingServiceTest.java`、`MerchantSettlementServiceTest.java`。本轮新增或更新的页面验证见 `mall-distribution-admin/tests/components/business-mode-settings.test.js`、`mall-shop-web/tests/integrated-invitation.test.mjs`、`mall-distribution-admin/tests/views/shop-fulfillment.test.js` 和 `mall-distribution-admin/tests/views/shop-orders.test.js`。测试范围以当次执行记录为准。

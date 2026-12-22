@@ -20,4 +20,8 @@ public class AdminStepUpDTO {
     @Size(max = 300, message = "请求路径过长")
     @Pattern(regexp = "^/(distribution|shop/admin)/[A-Za-z0-9_./-]+$", message = "请求路径无效")
     private String path;
+
+    /** 商户启停员工时，把目标状态与本次确认绑定，不能把禁用凭证拿去启用。 */
+    @Pattern(regexp = "[01]", message = "账号状态无效")
+    private String status;
 }

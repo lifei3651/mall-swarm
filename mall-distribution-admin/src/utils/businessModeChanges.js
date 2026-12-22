@@ -40,5 +40,10 @@ export function businessModeImpacts(changes, next) {
     couponEnabled: enabled('couponEnabled') ? '恢复发券、领券和新单用券。旧券有效期不会延长。'
       : '停止新建、发行、领取和新订单用券。已发券仍可查，原订单支付核销、取消与退款按原规则处理。',
   }
+  if (next.businessMode) {
+    // 切换模式前可能还改过存量邀请设置，预览以最终生效的模式为准。
+    impacts.businessMode += '保存后不再通过邀请码或默认主账号建立新关系。顾客可直接注册，历史绑定不变。'
+    for (const key of ['invitationEnabled', 'defaultInviterEnabled', 'defaultInviterCode']) delete impacts[key]
+  }
   return [...new Set(changes.map(({key}) => impacts[key]).filter(Boolean))]
 }

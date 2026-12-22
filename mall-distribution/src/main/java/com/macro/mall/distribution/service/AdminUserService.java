@@ -22,6 +22,9 @@ public interface AdminUserService {
 
     boolean changeOwnPassword(AdminSelfPasswordDTO dto);
 
+    /** 商户负责人申请二次确认前核对目标，不能替代执行时的校验。 */
+    void requireMerchantStaffTarget(Long id);
+
     boolean unlock(Long id);
 
     boolean updateStatus(Long id, Integer status);

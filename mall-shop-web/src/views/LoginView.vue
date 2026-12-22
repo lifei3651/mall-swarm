@@ -69,7 +69,13 @@
 
         <!-- 注册 -->
         <template v-if="mode === 'register'">
-          <div class="form-item full">
+          <p v-if="invitationModeError" class="form-item full field-error" role="alert">
+            商城注册规则暂时无法确认，请重试后再注册。
+            <button type="button" class="ui-button--secondary" @click="loadInvitationMode">重试</button>
+          </p>
+          <p v-else-if="invitationEnabled === null" class="form-item full field-hint" role="status">正在确认注册规则…</p>
+          <p v-else-if="!invitationEnabled && urlInviteCode" class="form-item full field-hint">当前商城已关闭邀请，可直接注册。</p>
+          <div v-if="invitationEnabled" class="form-item full">
             <label for="register-invite-code">邀请码（选填）</label>
             <input
               id="register-invite-code"
@@ -87,7 +93,7 @@
             />
             <p v-if="fieldErrors.inviteCode" class="field-error">{{ fieldErrors.inviteCode }}</p>
           </div>
-          <div class="inviter-status-slot" aria-live="polite">
+          <div v-if="invitationEnabled" class="inviter-status-slot" aria-live="polite">
             <div v-if="inviterLoading" class="inviter-info-card checking">
               <span>邀请人</span><strong>正在确认...</strong>
             </div>
@@ -222,7 +228,7 @@
         </p>
       </div>
 
-      <button class="btn primary auth-submit" :disabled="loading" @click="submit">
+      <button class="btn primary auth-submit" :disabled="loading || (mode === 'register' && invitationEnabled === null)" @click="submit">
         {{ loading ? '提交中' : mode === 'login' ? '登录' : '注册并登录' }}
       </button>
 
@@ -258,7 +264,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { Check, CircleAlert, CircleCheckBig } from 'lucide-vue-next'
-import { getInviterPreview, getLoginCaptcha, login, register, sendLoginSmsCode, sendSmsCode } from '@/api/shop'
+import { getBusinessConfig, getInviterPreview, getLoginCaptcha, login, register, sendLoginSmsCode, sendSmsCode } from '@/api/shop'
 import { toPublicRegistrationUrl, toPublicWebUrl } from '@/utils/appEnvironment'
 import { isValidMainlandPhone, normalizeMainlandPhone } from '@/utils/phone'
 import { safeShopRedirect } from '@/utils/safeRedirect'
@@ -302,7 +308,10 @@ let feedbackTimer
 let fieldErrorTimer
 let registerPopupTimer
 let cooldownTimer
-const inviteCodeLocked = computed(() => !!(route.query.inviteCode || route.query.code))
+const invitationEnabled = ref(null)
+const invitationModeError = ref(false)
+const urlInviteCode = computed(() => String(route.query.inviteCode || route.query.code || ''))
+const inviteCodeLocked = computed(() => invitationEnabled.value && !!urlInviteCode.value)
 const legalRoute = (type) => ({ name: 'Legal', params: { type }, query: { from: 'register' } })
 
 const clearFeedback = ({ clearFields = true } = {}) => {
@@ -359,18 +368,12 @@ const switchLoginType = (value) => {
 // 从URL获取邀请码
 onMounted(() => {
   if (route.query.notice) success.value = String(route.query.notice).slice(0, 80)
-  const urlInviteCode = route.query.inviteCode || route.query.code
-  if (isTeamSurface && (urlInviteCode || route.name === 'Register' || route.query.mode === 'register')) {
-    window.location.replace(toPublicRegistrationUrl(route.query))
-    return
-  }
-  if (urlInviteCode) {
-    registerForm.value.inviteCode = urlInviteCode
-    mode.value = 'register' // 自动切换到注册模式
-    loadInviter()
-  } else if (route.name === 'Register' || route.query.mode === 'register') {
+  if (urlInviteCode.value || route.name === 'Register' || route.query.mode === 'register') {
+    if (isTeamSurface) {
+      window.location.replace(toPublicRegistrationUrl(route.query))
+      return
+    }
     mode.value = 'register'
-    if (registerForm.value.inviteCode) loadInviter()
   }
   refreshCaptcha()
 })
@@ -388,6 +391,7 @@ watch(() => route.fullPath, () => clearFeedback())
 watch(configuredBrandLogo, () => { logoLoadFailed.value = false })
 
 onBeforeUnmount(() => {
+  inviteRequestSequence++
   clearFeedback()
   window.clearInterval(cooldownTimer)
   window.clearTimeout(registerPopupTimer)
@@ -395,10 +399,15 @@ onBeforeUnmount(() => {
 
 const normalizeInviteCode = (value) => value?.trim().toUpperCase() || ''
 
+const effectiveInviteCode = computed(() => invitationEnabled.value ? normalizeInviteCode(registerForm.value.inviteCode) : '')
+
 const handleInviteCodeInput = () => {
   clearFieldError('inviteCode')
-  const inviteCode = normalizeInviteCode(registerForm.value.inviteCode)
-  if (inviteCode === lastCheckedInviteCode.value) return
+  const inviteCode = effectiveInviteCode.value
+  if (inviteCode !== lastCheckedInviteCode.value || activeInviteRequest) resetInviterPreview()
+}
+
+const resetInviterPreview = () => {
   inviteRequestSequence++
   lastCheckedInviteCode.value = ''
   activeInviteRequest = null
@@ -407,6 +416,32 @@ const handleInviteCodeInput = () => {
   inviterInfo.value = null
   inviteError.value = ''
 }
+
+// 只有顾客端明确返回关闭时，才丢弃旧链接和注册草稿中的邀请码。
+const loadInvitationMode = async () => {
+  resetInviterPreview()
+  invitationEnabled.value = null
+  invitationModeError.value = false
+  clearFieldError('inviteCode')
+  if (mode.value !== 'register' || isTeamSurface) return
+  const sequence = inviteRequestSequence
+  try {
+    const { data } = await getBusinessConfig()
+    if (sequence !== inviteRequestSequence) return
+    const enabled = data?.invitationEnabled
+    if (![0, 1, '0', '1'].includes(enabled)) throw new Error('邀请状态未确认')
+    invitationEnabled.value = Number(enabled) === 1
+    if (!invitationEnabled.value) {
+      registerForm.value.inviteCode = ''
+      return
+    }
+    if (urlInviteCode.value) registerForm.value.inviteCode = urlInviteCode.value
+    if (registerForm.value.inviteCode) await loadInviter()
+  } catch {
+    if (sequence === inviteRequestSequence) invitationModeError.value = true
+  }
+}
+watch([mode, urlInviteCode], loadInvitationMode)
 
 const clearFieldError = (field) => {
   if (fieldErrors.value[field]) delete fieldErrors.value[field]
@@ -479,7 +514,7 @@ const focusFirstRegisterError = async () => {
 
 const validateRegisterForm = () => {
   fieldErrors.value = {}
-  const inviteCode = normalizeInviteCode(registerForm.value.inviteCode)
+  const inviteCode = effectiveInviteCode.value
   if (inviteCode && !/^[A-Z0-9]{8}$/.test(inviteCode)) fieldErrors.value.inviteCode = '请输入完整的8位邀请码'
   validateRegisterField('phone')
   validateRegisterField('username')
@@ -492,7 +527,8 @@ const validateRegisterForm = () => {
 }
 
 const loadInviter = async () => {
-  const inviteCode = normalizeInviteCode(registerForm.value.inviteCode)
+  if (!invitationEnabled.value) return invitationEnabled.value === false
+  const inviteCode = effectiveInviteCode.value
   if (!inviteCode) {
     inviterInfo.value = null
     inviteError.value = ''
@@ -623,6 +659,7 @@ const showRegisterServerError = async (message) => {
 
 const submit = async () => {
   if (loading.value) return
+  if (mode.value === 'register' && invitationEnabled.value === null) return
   clearFeedback()
 
   // 前端校验
@@ -666,7 +703,7 @@ const submit = async () => {
         phone: registerForm.value.phone.trim(),
         username: registerForm.value.username.trim(),
         smsCode: registerForm.value.smsCode.trim(),
-        inviteCode: normalizeInviteCode(registerForm.value.inviteCode),
+        inviteCode: effectiveInviteCode.value,
         captchaId: loginForm.value.captchaId,
         captchaCode: loginForm.value.captchaCode.trim()
       })

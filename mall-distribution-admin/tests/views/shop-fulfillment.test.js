@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { reactive } from 'vue'
+import { useAppStore } from '@/store'
 import { mount, flushPromises } from '@vue/test-utils'
 import { ElMessageBox } from 'element-plus'
 import * as api from '@/api/shop'
@@ -6,7 +8,7 @@ import { getOrderFinance } from '@/api/audit'
 import Orders from '@/views/shop/orders.vue'
 
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }))
-vi.mock('@/store', () => ({ useAppStore: () => ({ userInfo: { merchantId: 1 }, hasPermission: () => true }) }))
+vi.mock('@/store', () => ({ useAppStore: vi.fn() }))
 vi.mock('@/api/audit', () => ({ getOrderFinance: vi.fn() }))
 vi.mock('@/api/shop', () => ({
   listShopOrders: vi.fn(), getAdminOrderWorkSummary: vi.fn(), getOrderLogisticsPreference: vi.fn(),
@@ -24,9 +26,15 @@ const options = bizId => ({ data: { configured: true, accounts: [
   { deliveryId: 'YTO', bizId, statusCode: 0, serviceTypes: [{ serviceType: 1 }] },
 ] } })
 
-let wrapper, page
+let wrapper, page, store
 beforeEach(async () => {
   vi.clearAllMocks()
+  store = reactive({
+    userInfo: { id: 7, merchantId: 1 }, authHydrated: true,
+    permissions: ['shop:order', 'shop:aftersale', 'finance:read'],
+    hasPermission: permission => store.permissions.includes(permission),
+  })
+  useAppStore.mockReturnValue(store)
   api.listShopOrders.mockResolvedValue({ data: { list: [], total: 0 } })
   api.getAdminOrderWorkSummary.mockResolvedValue({ data: {} })
   api.getOrderLogisticsPreference.mockResolvedValue({ data: '圆通速递' })
@@ -75,7 +83,56 @@ it('手工发货校验运单号与剩余件数，去除粘贴空格并防止重�
   expect(api.shipShopOrder).toHaveBeenCalledExactlyOnceWith(1, { deliveryCompany: '圆通速递', deliveryNo: 'SF1234', shipmentQuantity: 1 })
 })
 
+it('商户在全部和待发货可下载表格和设置默认物流，空列表、混合和加载失败均不能导入', async () => {
+  for (const tab of ['', 'PENDING_SHIPMENT']) {
+    page.query.orderState = tab
+    for (const flags of [[], [true], [false, true], [false]]) {
+      page.orders = flags.map((allowed, i) => ({ ...order(i), merchantFulfillmentAllowed: allowed }))
+      expect(page.showShipmentTools).toBe(!flags.length || flags.includes(true))
+      expect(page.canImportShipments).toBe(false)
+      await page.handleShipmentImport({ file: { name: 'test.xlsx' } })
+    }
+    api.listShopOrders.mockRejectedValueOnce(new Error('offline'))
+    await page.fetchOrders()
+    expect(page.canImportShipments).toBe(false)
+  }
+  expect(ElMessageBox.confirm).not.toHaveBeenCalled()
+  expect(api.importOrderShipments).not.toHaveBeenCalled()
+})
+
+it('只有身份和订单权限已确认的平台账号在全部和待发货可批量导入', () => {
+  store.userInfo.merchantId = null
+  store.authHydrated = false
+  expect(page.canImportShipments).toBe(false)
+  store.authHydrated = true
+  store.userInfo.id = null
+  expect(page.canImportShipments).toBe(false)
+  store.userInfo.id = 7
+  store.permissions = ['shop:aftersale']
+  expect(page.canImportShipments).toBe(false)
+  store.permissions = ['shop:order']
+  expect(page.canImportShipments).toBe(true)
+  page.query.orderState = 'PENDING_SHIPMENT'
+  expect(page.canImportShipments).toBe(true)
+  page.query.orderState = 'SHIPPED'
+  expect(page.canImportShipments).toBe(false)
+})
+
+it('确认框打开后权限失效，确认也不会提交文件', async () => {
+  store.userInfo.merchantId = null
+  const confirm = deferred()
+  ElMessageBox.confirm.mockReturnValueOnce(confirm.promise)
+  const request = page.handleShipmentImport({ file: { name: 'test.xlsx' } })
+  expect(ElMessageBox.confirm).toHaveBeenCalledOnce()
+  store.permissions = []
+  confirm.resolve('confirm')
+  await request
+  expect(api.importOrderShipments).not.toHaveBeenCalled()
+  expect(page.importLoading).toBe(false)
+})
+
 it('导入从确认起防重，取消后可重试，部分发货也刷新列表', async () => {
+  store.userInfo.merchantId = null
   const file = { name: 'test.xlsx' }
   ElMessageBox.confirm.mockRejectedValueOnce('cancel')
   api.importOrderShipments.mockResolvedValue({ data: { success: false, shippedCount: 1, failedCount: 1 } })

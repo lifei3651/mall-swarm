@@ -5,6 +5,7 @@ import ElementPlus, { ElMessageBox } from 'element-plus'
 import Modes from '../../src/views/tenant/business-modes.vue'
 const api = vi.hoisted(() => ({ getTenantBusinessModes:vi.fn(), saveTenantBusinessModes:vi.fn(), leaveGuard:vi.fn() }))
 const permissionState = vi.hoisted(() => ({ canShop:true }))
+vi.mock('vue-router', () => ({ useRoute: () => ({ hash: '' }) }))
 vi.mock('@/api/tenant', () => api)
 vi.mock('@/composables/useUnsavedChanges', () => ({ useUnsavedChanges:api.leaveGuard }))
 vi.mock('@/store', () => ({ useAppStore:() => ({ hasPermission:(permission) => permission !== 'config:shop' || permissionState.canShop }) }))
@@ -37,6 +38,30 @@ describe('业务模式设置保存保护', () => {
     expect(w.vm.form.modeRevision).toBe('v2'); expect(w.vm.changes).toHaveLength(0)
     expect(w.text()).toContain('购买门槛种类')
     w.vm.form.businessMode = 'NORMAL'; w.vm.reset(); expect(w.vm.form.businessMode).toBe('AGENCY')
+    w.unmount()
+  })
+  it.each(['NORMAL', 'AGENCY'])('存量店选择 %s 前展示邀请影响，保存后保留原值但不开启邀请', async (businessMode) => {
+    const legacy = { ...row(), businessMode: null, defaultInviterEnabled: 1, defaultInviterCode: 'MASTER01' }
+    api.getTenantBusinessModes.mockResolvedValue({ data: legacy })
+    api.saveTenantBusinessModes.mockResolvedValue({ data: { ...legacy, businessMode, defaultInviterCode: 'MASTER02' } })
+    const w = mounted(); await flushPromises()
+    expect(w.text()).toContain('邀请开启（邀请码选填）')
+    w.vm.form.defaultInviterCode = 'MASTER02'
+    w.vm.form.businessMode = businessMode
+    await flushPromises()
+    const note = '不再通过邀请码或默认主账号建立新关系'
+    expect(w.get('.impact-preview').text()).toContain(note)
+    expect(w.get('.impact-preview').text()).not.toContain('有效分享优先')
+    expect(w.text()).not.toContain('邀请开启（邀请码选填）')
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm')
+    await w.vm.save(); await flushPromises()
+    expect(confirm.mock.calls[0][0]).toContain(note)
+    expect(api.saveTenantBusinessModes).toHaveBeenCalledWith(1, expect.objectContaining({
+      businessMode, invitationEnabled: 1, defaultInviterEnabled: 1, defaultInviterCode: 'MASTER02',
+    }))
+    expect(w.find('[aria-label="启用邀请关系，注册无需邀请码"]').exists()).toBe(false)
+    expect(w.text()).toContain('原有邀请设置保留但不生效')
+    expect(w.find('.impact-preview').exists()).toBe(false)
     w.unmount()
   })
   it('存量有业务时不允许直接切换；缺商城设置权限只能看规则草稿', async () => {

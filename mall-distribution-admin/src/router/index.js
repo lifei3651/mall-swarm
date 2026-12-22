@@ -11,6 +11,7 @@ import {
   PLATFORM_HOME_PATH,
   adminHomePath,
   isMerchantWorkspacePath,
+  isOrderOnlyAccount,
 } from '@/utils/adminWorkspace'
 
 let authHydrationPromise = null
@@ -567,6 +568,11 @@ router.beforeEach(async (to, from, next) => {
   if (Number(store.userInfo?.mustChangePassword) === 1 && !to.meta.passwordChangeOnly) {
     ElMessage.warning({ message: '请先修改后台初始密码', grouping: true })
     next('/change-password')
+    return
+  }
+  // 仅发货账号登录、刷新或从无权页面回退时，直接进入订单页，仍走该页权限检查。
+  if ((to.name === 'Dashboard' || to.name === 'MerchantHome') && isOrderOnlyAccount(store.permissions)) {
+    next('/shop/orders')
     return
   }
   const isMerchant = Boolean(store.userInfo?.merchantId)

@@ -1,7 +1,10 @@
 package com.macro.mall.distribution.service.impl;
 
 import cn.hutool.crypto.digest.BCrypt;
+import com.macro.mall.common.api.ResultCode;
+import com.macro.mall.common.exception.ApiException;
 import com.macro.mall.common.exception.Asserts;
+import com.macro.mall.common.tenant.TenantContext;
 import com.macro.mall.distribution.dao.DmsAdminSessionDao;
 import com.macro.mall.distribution.dao.DmsAdminUserDao;
 import com.macro.mall.distribution.dto.AdminPasswordDTO;
@@ -196,11 +199,43 @@ public class AdminUserServiceImpl implements AdminUserService {
     }
 
     @Override
-    public boolean unlock(Long id) {
-        DmsAdminUser target = id == null ? null : adminUserDao.selectById(id);
-        if (target == null) Asserts.fail("后台账号不存在");
+    public void requireMerchantStaffTarget(Long id) {
         DmsAdminUser actor = requireAccountManager();
+        checkMerchantStaff(actor, adminUserDao.selectById(id));
+    }
+
+    private void checkMerchantStaff(DmsAdminUser actor, DmsAdminUser target) {
+        if (!"MERCHANT_OWNER".equals(actor.getRoleCode()) || actor.getMerchantId() == null
+                || target == null || !actor.getMerchantId().equals(target.getMerchantId())
+                || actor.getId().equals(target.getId()) || !"MERCHANT_STAFF".equals(target.getRoleCode())
+                || !MERCHANT_STAFF_PERMISSIONS.containsAll(permissionSet(target))) {
+            throw new ApiException(ResultCode.FORBIDDEN, "只能操作本店普通员工账号");
+        }
+        var merchant = merchantDao.selectById(actor.getMerchantId());
+        if (merchant == null || !"ENABLED".equals(merchant.getAccountStatus())
+                || "EXITED".equals(merchant.getExitStatus())
+                || !TenantContext.getTenantId().equals(merchant.getTenantId() == null ? 1L : merchant.getTenantId())) {
+            throw new ApiException(ResultCode.FORBIDDEN, "当前店铺不可管理该员工");
+        }
+    }
+
+    private DmsAdminUser actionTarget(DmsAdminUser actor, Long id) {
+        if (actor.getMerchantId() != null) {
+            // 与写入同一事务内再次核验并锁住员工归属，防止确认后调店或升为负责人。
+            DmsAdminUser target = adminUserDao.selectForStaffAction(id, actor.getMerchantId());
+            checkMerchantStaff(actor, target);
+            return target;
+        }
+        DmsAdminUser target = adminUserDao.selectById(id);
+        if (target == null) Asserts.fail("后台账号不存在");
         assertCanManage(actor, target, false);
+        return target;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean unlock(Long id) {
+        actionTarget(requireAccountManager(), id);
         boolean updated = adminUserDao.clearLoginLock(id) > 0;
         if (updated) operationLogService.log("ADMIN_USER", "UNLOCK", "ADMIN_USER", String.valueOf(id),
                 "loginLocked=true", "loginLocked=false", "解除后台账号登录锁定");
@@ -208,17 +243,17 @@ public class AdminUserServiceImpl implements AdminUserService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public boolean updateStatus(Long id, Integer status) {
         if (id == null || status == null) {
             Asserts.fail("参数不能为空");
         }
         DmsAdminUser current = requireAccountManager();
-        DmsAdminUser target = adminUserDao.selectById(id);
-        if (target == null) Asserts.fail("后台账号不存在");
         if (id.equals(current.getId()) && Integer.valueOf(0).equals(status)) {
             Asserts.fail("不能禁用当前登录账号");
         }
-        assertCanManage(current, target, false);
+        if (current.getMerchantId() != null && status != 0 && status != 1) Asserts.fail("账号状态无效");
+        DmsAdminUser target = actionTarget(current, id);
         Integer previousStatus = target.getStatus();
         boolean updated = adminUserDao.updateStatus(id, status) > 0;
         if (updated && Integer.valueOf(0).equals(status)) adminSessionDao.disableByAdminId(id);

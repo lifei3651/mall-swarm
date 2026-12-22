@@ -42,34 +42,36 @@
         </el-form-item>
         <el-form-item class="order-batch-actions">
           <el-button :icon="Download" :loading="exportLoading" @click="handleExportOrders">导出订单</el-button>
-          <template v-if="showShipmentImportTools">
-          <el-tooltip content="表格只处理订单号、物流公司、物流单号和发货数量" placement="top">
-            <el-button type="success" plain :icon="Download" :loading="templateLoading" @click="handleDownloadShipmentTemplate">下载发货表</el-button>
-          </el-tooltip>
-          <el-tooltip content="下载空白模板和填写说明，不包含真实订单数据" placement="top">
-            <el-button plain :icon="Download" :loading="importTemplateLoading" @click="handleDownloadShipmentImportTemplate">下载导入模板</el-button>
-          </el-tooltip>
-          <el-upload
-            accept=".xlsx,.xls"
-            :show-file-list="false"
-            :http-request="handleShipmentImport"
-            :disabled="importLoading"
-          >
-            <el-button type="warning" plain :icon="Upload" :loading="importLoading">导入物流并发货</el-button>
-          </el-upload>
+          <template v-if="showShipmentTools">
+            <el-tooltip content="表格只处理订单号、物流公司、物流单号和发货数量" placement="top">
+              <el-button type="success" plain :icon="Download" :loading="templateLoading" @click="handleDownloadShipmentTemplate">下载发货表</el-button>
+            </el-tooltip>
+            <el-tooltip content="下载空白模板和填写说明，不包含真实订单数据" placement="top">
+              <el-button plain :icon="Download" :loading="importTemplateLoading" @click="handleDownloadShipmentImportTemplate">下载导入模板</el-button>
+            </el-tooltip>
+            <el-upload
+              v-if="canImportShipments"
+              accept=".xlsx,.xls"
+              :show-file-list="false"
+              :http-request="handleShipmentImport"
+              :disabled="importLoading"
+            >
+              <el-button type="warning" plain :icon="Upload" :loading="importLoading">导入物流并发货</el-button>
+            </el-upload>
           </template>
         </el-form-item>
       </el-form>
-      <details v-if="showShipmentImportTools" class="shipping-workflow-tip">
-        <summary>导入说明与默认物流设置</summary>
-        <p>仅为现有且可发货的订单导入物流，不会新建订单。系统只读取订单号、物流公司、物流单号和发货数量；不可发货的行会跳过并列出原因，其他正确行继续处理。拆成多个包裹时复制订单行，多个订单合箱时可填写相同物流信息。</p>
-        <div v-if="showShipmentImportTools" class="default-logistics-row">
-          <strong>导单默认物流商</strong>
+      <details v-if="showShipmentTools" class="shipping-workflow-tip">
+        <summary>{{ canImportShipments ? '导入说明与默认物流设置' : '默认物流设置' }}</summary>
+        <p v-if="canImportShipments">仅为现有且可发货的订单导入物流，不会新建订单。系统只读取订单号、物流公司、物流单号和发货数量；不可发货的行会跳过并列出原因，其他正确行继续处理。拆成多个包裹时复制订单行，多个订单合箱时可填写相同物流信息。</p>
+        <div class="default-logistics-row">
+          <strong>默认物流商</strong>
           <el-select v-model="defaultLogisticsCompany" filterable placeholder="请选择默认物流公司" style="width:220px">
             <el-option v-for="company in logisticsCompanyOptions" :key="company" :label="company" :value="company" />
           </el-select>
           <el-button type="primary" plain :loading="logisticsPreferenceSaving" @click="saveLogisticsPreference">保存默认</el-button>
-          <span>下载发货表时自动填入；导入表物流公司留空时也使用该默认值，仍可逐行覆盖。</span>
+          <span v-if="canImportShipments">下载发货表时自动填入。导入表物流公司留空时也使用该默认值，仍可逐行覆盖。</span>
+          <span v-else>下载发货表和手工发货时自动填入，可逐单修改。</span>
         </div>
       </details>
     </div>
@@ -889,7 +891,10 @@ const initialOrderState = orderStateOptions.value.some((item) => item.value === 
   ? String(route.query.orderState)
   : ''
 const query = ref({ keyword: '', orderState: initialOrderState })
-const showShipmentImportTools = computed(() => ['', 'PENDING_SHIPMENT'].includes(query.value.orderState) && merchantFulfillmentAllowed.value)
+const showShipmentTools = computed(() => appStore.authHydrated && Boolean(appStore.userInfo?.id)
+  && orderAdminAccess.value.canViewOrders && ['', 'PENDING_SHIPMENT'].includes(query.value.orderState)
+  && merchantFulfillmentAllowed.value)
+const canImportShipments = computed(() => showShipmentTools.value && appStore.userInfo.merchantId == null)
 const pagination = ref({ page: 1, size: 10, total: 0 })
 const shipDialogVisible = ref(false)
 const shipSubmitting = ref(false)
@@ -1246,7 +1251,7 @@ const handleDownloadShipmentTemplate = async () => {
   try {
     const response = await downloadOrderShipmentTemplate({ keyword: query.value.keyword })
     downloadBlobResponse(response, '待发货订单物流回填.xlsx')
-    ElMessage.success('发货表已下载；拆单可复制订单行，合箱可共用物流单号')
+    ElMessage.success(canImportShipments.value ? '发货表已下载，拆单可复制订单行，合箱可共用物流单号' : '发货表已下载')
   } finally {
     templateLoading.value = false
   }
@@ -1257,7 +1262,7 @@ const handleDownloadShipmentImportTemplate = async () => {
   try {
     const response = await downloadOrderShipmentImportTemplate()
     downloadBlobResponse(response, '物流发货导入模板.xlsx')
-    ElMessage.success('物流发货导入模板已下载，请按“填写说明”填写后导入')
+    ElMessage.success(canImportShipments.value ? '物流发货导入模板已下载，请按“填写说明”填写后导入' : '模板已下载，请在订单列表逐单发货')
   } finally {
     importTemplateLoading.value = false
   }
@@ -1270,11 +1275,11 @@ const loadLogisticsPreference = async () => {
 const saveLogisticsPreference = async () => {
   if (!defaultLogisticsCompany.value) return ElMessage.warning('请选择默认物流公司')
   logisticsPreferenceSaving.value = true
-  try { await updateOrderLogisticsPreference(defaultLogisticsCompany.value); ElMessage.success('导单默认物流商已保存') } finally { logisticsPreferenceSaving.value = false }
+  try { await updateOrderLogisticsPreference(defaultLogisticsCompany.value); ElMessage.success('默认物流商已保存') } finally { logisticsPreferenceSaving.value = false }
 }
 
 const handleShipmentImport = async ({ file }) => {
-  if (importLoading.value) return
+  if (!canImportShipments.value || importLoading.value) return
   importLoading.value = true
   try {
     try {
@@ -1287,6 +1292,7 @@ const handleShipmentImport = async ({ file }) => {
       if (action === 'cancel' || action === 'close') return
       throw action
     }
+    if (!canImportShipments.value) return
     const response = await importOrderShipments(file)
     shipmentResult.value = response.data || {}
     shipmentResultVisible.value = true

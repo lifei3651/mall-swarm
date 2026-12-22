@@ -19,7 +19,7 @@
           <el-button type="primary" :loading="loading" @click="handleSearch">查询</el-button>
           <el-button @click="resetQuery">重置</el-button>
         </el-form-item>
-        <el-form-item class="toolbar-right">
+        <el-form-item v-if="canEditAccounts" class="toolbar-right">
           <el-button type="primary" @click="openEditor()">{{ isMerchantUser ? '新增子账号' : '新增账号' }}</el-button>
         </el-form-item>
       </el-form>
@@ -57,13 +57,13 @@
       <el-table-column prop="lastLoginTime" label="最近登录时间" width="170" :formatter="formatDateTimeCell" />
       <el-table-column label="操作" width="260" fixed="right">
         <template #default="{ row }">
-          <el-button type="primary" link :disabled="isCurrentUser(row)" @click="openEditor(row)">编辑</el-button>
-          <el-button type="warning" link :disabled="isCurrentUser(row)" @click="openPassword(row)">生成临时密码</el-button>
-          <el-button v-if="row.lockTime" type="success" link @click="unlock(row)">解除锁定</el-button>
+          <el-button v-if="canEditAccounts" type="primary" link :disabled="isCurrentUser(row)" @click="openEditor(row)">编辑</el-button>
+          <el-button v-if="canEditAccounts" type="warning" link :disabled="isCurrentUser(row)" @click="openPassword(row)">生成临时密码</el-button>
+          <el-button v-if="row.lockTime" type="success" link :disabled="protectedMerchantAccount(row)" @click="unlock(row)">解除锁定</el-button>
           <el-button
             :type="row.status === 1 ? 'danger' : 'success'"
             link
-            :disabled="isCurrentUser(row)"
+            :disabled="isCurrentUser(row) || protectedMerchantAccount(row)"
             @click="toggleStatus(row)"
           >
             {{ row.status === 1 ? '禁用' : '启用' }}
@@ -113,6 +113,7 @@
               {{ item.label }}
             </el-checkbox>
           </el-checkbox-group>
+          <div class="field-help">登录、修改本人密码和退出无需勾选“基础查看”。请按岗位分配业务权限。</div>
         </el-form-item>
         <el-form-item label="状态">
           <el-radio-group v-model="form.status">
@@ -174,6 +175,7 @@ import { formatDateTimeCell } from '@/utils/dateTime'
 
 const store = useAppStore()
 const isMerchantUser = computed(() => Boolean(store.userInfo?.merchantId))
+const canEditAccounts = computed(() => !isMerchantUser.value || store.hasPermission('admin:read'))
 const query = reactive({ keyword: '', status: undefined })
 const users = ref([])
 const permissionOptions = ref([])
@@ -419,6 +421,11 @@ const permissionLabel = (permission) => {
 }
 
 const isCurrentUser = (row) => String(row.id) === String(store.userInfo.id)
+const protectedMerchantAccount = (row) => isMerchantUser.value && (
+  isCurrentUser(row) || row.roleCode !== 'MERCHANT_STAFF'
+  || String(row.merchantId) !== String(store.userInfo.merchantId)
+  || splitPermissions(row.permissions).includes('merchant:staff-manage')
+)
 
 onMounted(async () => {
   await Promise.allSettled([fetchPermissionOptions(), fetchMerchantOptions(), fetchUsers()])

@@ -100,7 +100,11 @@
 
       <!-- 内容区 -->
       <div class="layout-content" role="main">
-        <router-view v-slot="{ Component }">
+        <el-empty
+          v-if="route.name === 'Dashboard' && !canViewHome"
+          description="当前账号未开通工作台，请从菜单进入已授权的业务，或联系管理员。"
+        />
+        <router-view v-else v-slot="{ Component }">
           <SettingsShell v-if="showSettingsShell"><component :is="Component" /></SettingsShell>
           <component :is="Component" v-else />
         </router-view>
@@ -150,7 +154,7 @@ import {
 } from '@/utils/adminSession'
 import { updateAdminBrowserLogo } from '@/utils/adminBrand'
 import { adminPortalForAccount, adminPortalLoginPath, saveAdminPortal } from '@/utils/adminPortal'
-import { MERCHANT_HOME_PATH, isMerchantWorkspacePath } from '@/utils/adminWorkspace'
+import { MERCHANT_HOME_PATH, isMerchantWorkspacePath, isOrderOnlyAccount } from '@/utils/adminWorkspace'
 import SettingsShell from '@/components/SettingsShell.vue'
 import {
   canAccessSettings,
@@ -507,7 +511,12 @@ const hasMenuPermission = (item) => {
   }
   return modeMenuAllowed(item.path, store.businessMode, store.businessModeReady) && (!item.permission || store.hasPermission(item.permission))
 }
+// 商户工作台已按本店岗位裁剪内容。平台工作台的统计接口另需基础查看。
+const canViewHome = computed(() => store.userInfo?.merchantId
+  ? !isOrderOnlyAccount(store.permissions)
+  : store.hasPermission('admin:read'))
 const visibleBusinessMenus = computed(() => businessMenus
+  .filter((menu) => menu.key !== 'dashboard' || canViewHome.value)
   .filter((menu) => menu.key !== 'settings' || canAccessSettings(store))
   .map((menu) => menu.key === 'settings'
     ? { ...menu, items: settingsGroupsFor(store).map(group => ({ title: group.title, path: settingsCategoryPath(group.key) })) }

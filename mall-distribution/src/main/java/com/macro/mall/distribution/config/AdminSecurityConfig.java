@@ -5,6 +5,7 @@ import com.macro.mall.common.exception.ApiException;
 import com.macro.mall.common.api.ResultCode;
 import com.macro.mall.distribution.entity.DmsAdminUser;
 import com.macro.mall.distribution.security.AdminContext;
+import com.macro.mall.distribution.security.MerchantStaffAction;
 import com.macro.mall.distribution.service.AdminAuthService;
 import com.macro.mall.distribution.service.OperationLogService;
 import com.macro.mall.distribution.service.AdminStepUpService;
@@ -57,19 +58,37 @@ public class AdminSecurityConfig implements WebMvcConfigurer {
             }
             try {
                 DmsAdminUser admin = adminAuthService.requireAdmin(request.getHeader("Authorization"));
-                if (Integer.valueOf(1).equals(admin.getMustChangePassword()) && !passwordChangeRequest(request)) {
+                String permission = AdminPermissionPolicy.requiredPermission(request.getMethod(), request.getRequestURI());
+                boolean selfService = AdminPermissionPolicy.SELF_SERVICE.equals(permission);
+                if (Integer.valueOf(1).equals(admin.getMustChangePassword()) && !selfService) {
                     throw new ApiException(ResultCode.FORBIDDEN, "必须先修改后台初始密码，才能继续使用管理功能");
                 }
-                String permission = AdminPermissionPolicy.requiredPermission(request.getMethod(), request.getRequestURI());
                 if (permission == null) {
                     throw new ApiException(ResultCode.FORBIDDEN, "后台接口未配置权限或请求路径不合法");
                 }
-                adminAuthService.requirePermission(admin, permission);
                 if (admin.getMerchantId() != null && !merchantWorkspaceRequest(request)) {
                     throw new ApiException(ResultCode.FORBIDDEN, "没有操作权限：商户工作台账号不能访问平台管理功能");
                 }
+                if (admin.getMerchantId() != null
+                        && AdminPermissionPolicy.isMerchantStaffAction(request.getMethod(), request.getRequestURI())) {
+                    if (!"MERCHANT_OWNER".equals(admin.getRoleCode())) {
+                        throw new ApiException(ResultCode.FORBIDDEN, "仅商户负责人可管理员工账号");
+                    }
+                    adminAuthService.requirePermission(admin, "merchant:staff-manage");
+                } else if (!selfService) {
+                    adminAuthService.requirePermission(admin, permission);
+                }
                 if (AdminStepUpPolicy.requires(request.getMethod(), request.getRequestURI())) {
-                    adminStepUpService.consume(admin, request.getMethod(), request.getRequestURI(),
+                    String scope = request.getRequestURI();
+                    if (admin.getMerchantId() != null) {
+                        String[] values = request.getParameterValues("status");
+                        if (values != null && values.length != 1) {
+                            throw new ApiException(ResultCode.FORBIDDEN, "请确认唯一的员工账号状态");
+                        }
+                        scope = MerchantStaffAction.parse(admin, request.getMethod(), scope,
+                                values == null ? null : values[0]).binding();
+                    }
+                    adminStepUpService.consume(admin, request.getMethod(), scope,
                             request.getHeader(AdminStepUpPolicy.HEADER));
                 }
                 AdminContext.set(admin);
@@ -82,14 +101,6 @@ public class AdminSecurityConfig implements WebMvcConfigurer {
             }
         }
 
-        private boolean passwordChangeRequest(HttpServletRequest request) {
-            String path = request.getRequestURI();
-            return path.equals("/distribution/admin-auth/me")
-                    || path.equals("/distribution/admin-auth/logout")
-                    || path.equals("/distribution/admin-auth/step-up")
-                    || (path.equals("/distribution/admin-auth/password") && HttpMethod.PUT.matches(request.getMethod()));
-        }
-
         private boolean merchantWorkspaceRequest(HttpServletRequest request) {
             return isMerchantWorkspaceRequest(request.getMethod(), request.getRequestURI());
         }
@@ -98,9 +109,8 @@ public class AdminSecurityConfig implements WebMvcConfigurer {
             if (path == null) return false;
             if (path.equals("/shop/admin/reviews")) return HttpMethod.GET.matches(method);
             if (path.matches("/shop/admin/reviews/[0-9]+/reply")) return HttpMethod.PUT.matches(method);
-            if (path.equals("/distribution/admin-auth/me")
-                    || path.equals("/distribution/admin-auth/logout")
-                    || path.equals("/distribution/admin-auth/password")
+            if (AdminPermissionPolicy.isSelfService(method, path)
+                    || (HttpMethod.POST.matches(method) && path.equals("/distribution/admin-auth/step-up"))
                     || path.startsWith("/distribution/admin-users")
                     || path.equals("/distribution/merchants/current-profile")
                     || path.startsWith("/shop/admin/products")

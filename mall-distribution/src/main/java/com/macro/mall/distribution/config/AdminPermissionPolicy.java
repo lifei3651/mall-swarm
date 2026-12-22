@@ -4,8 +4,27 @@ import org.springframework.http.HttpMethod;
 
 /** 后台接口的唯一服务端权限矩阵；未登记路径一律拒绝。 */
 final class AdminPermissionPolicy {
+    // 只表示已认证的本人操作，不是可勾选、可保存的业务权限。
+    static final String SELF_SERVICE = "@self";
 
     private AdminPermissionPolicy() {
+    }
+
+    static boolean isSelfService(String method, String path) {
+        return (HttpMethod.GET.matches(method) && "/distribution/admin-auth/me".equals(path))
+                || (HttpMethod.PUT.matches(method) && "/distribution/admin-auth/password".equals(path))
+                || (HttpMethod.POST.matches(method) && "/distribution/admin-auth/logout".equals(path));
+    }
+
+    // 商户负责人可独立管理本店员工状态。创建、编辑、重发临时凭据仍走原账号管理链路。
+    static boolean isMerchantStaffAction(String method, String path) {
+        if (HttpMethod.GET.matches(method)) {
+            return "/distribution/admin-users".equals(path)
+                    || "/distribution/admin-users/permission-options".equals(path);
+        }
+        if (HttpMethod.POST.matches(method)) return "/distribution/admin-auth/step-up".equals(path);
+        return HttpMethod.PUT.matches(method) && path != null
+                && path.matches("/distribution/admin-users/[0-9]+/(status|unlock)");
     }
 
     static String requiredPermission(String method, String path) {
@@ -16,7 +35,8 @@ final class AdminPermissionPolicy {
         }
         if (HttpMethod.POST.matches(method) && path.equals("/distribution/agent/switch-line")) return "line-change:apply";
         if (HttpMethod.GET.matches(method) && path.equals("/distribution/agent/line-change-applications")) return "line-change:apply";
-        if (path.startsWith("/distribution/admin-auth/")) return "admin:read";
+        if (isSelfService(method, path)) return SELF_SERVICE;
+        if (HttpMethod.POST.matches(method) && path.equals("/distribution/admin-auth/step-up")) return "admin:read";
         // 账号管理服务会进一步区分平台 system:manage 与商户负责人 merchant:staff-manage，
         // 此处只完成登录门禁，避免把商户子账号接口错误当成平台功能。
         if (path.startsWith("/distribution/admin-users")) return "admin:read";

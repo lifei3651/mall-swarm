@@ -27,6 +27,10 @@ const normalizePathname = (value) => {
 
 export const isMerchantAccount = (admin) => Boolean(admin?.merchantId)
 
+export const isOrderOnlyAccount = (permissions) => (
+  permissions?.length === 1 && permissions[0] === 'shop:order'
+)
+
 export const isMerchantWorkspacePath = (value) => (
   MERCHANT_WORKSPACE_PATHS.includes(normalizePathname(value))
 )

@@ -53,6 +53,13 @@
         WHERE u.id = #{id}
     </select>
 
+    <select id="selectForStaffAction" resultMap="BaseResultMap">
+        SELECT id, role_code, permissions, merchant_id, status
+        FROM dms_admin_user
+        WHERE id = #{id} AND merchant_id = #{merchantId}
+        FOR UPDATE
+    </select>
+
     <select id="selectByUsername" resultMap="BaseResultMap">
         SELECT <include refid="BaseColumnList"/>
         FROM dms_admin_user u LEFT JOIN dms_merchant m ON m.id=u.merchant_id

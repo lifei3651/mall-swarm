@@ -13,6 +13,8 @@ public interface DmsAdminUserDao {
 
     DmsAdminUser selectById(@Param("id") Long id);
 
+    DmsAdminUser selectForStaffAction(@Param("id") Long id, @Param("merchantId") Long merchantId);
+
     DmsAdminUser selectByUsername(@Param("username") String username);
 
     DmsAdminUser selectByUsernameAndPortal(@Param("username") String username,

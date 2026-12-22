@@ -16,7 +16,7 @@ main{margin-left:234px}header{position:sticky;top:0;display:flex;align-items:cen
 </style></head><body>
 <aside>
 <strong><svg viewBox="0 0 36 36" fill="none"><rect width="36" height="36" rx="10" fill="#16a18b"/><path d="M18 9v8M9 24v-7h18v7" stroke="white" stroke-width="2"/><g fill="white"><rect x="14" y="6" width="8" height="7" rx="2"/><rect x="5" y="21" width="8" height="8" rx="2"/><rect x="23" y="21" width="8" height="8" rx="2"/></g></svg>灵启商城<span>产品地图</span></strong>
-<nav id="nav"></nav><small>按业务展开</small><div id="topics"></div><footer>源码调查 · 2026.12.21<br>基座提交　925da410<br>离线只读　无客户数据</footer>
+<nav id="nav"></nav><small>按业务展开</small><div id="topics"></div><footer>本地复测 · 2026.12.22<br>修复前提交　d9950258<br>离线只读　无客户数据</footer>
 </aside>
 <div class="over" id="cover"></div>
 <main><header>
@@ -56,12 +56,12 @@ const toFeatures=arr=>cat(arr.map(featureRow))||empty('未归到单一业务，�
 $('nav').innerHTML=cat(nav.map(([id,title,d])=>btn(id,'<svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>'+title)))
 $('topics').innerHTML=cat(groups.map(g=>fold('<span>'+subset(g).length+'</span>'+esc(g),cat(subset(g).map(f=>btn('f/'+f.id,'<span class="mono">'+f.id+'</span>'+esc(f.name)))))))
 function home(){
- const stats=[[F.length,'功能与规划','plan'],[P.length,'页面入口','pages'],[R.length,'角色分组','roles'],[ks(A).length,'接口映射','data'],[ks(T).length,'数据表名','data/tables'],[F.filter(x=>x.state==='风险').length,'待核风险','plan/风险']]
+ const stats=[[F.length,'功能与规划','plan'],[P.length,'页面入口','pages'],[R.length,'角色分组','roles'],[ks(A).length,'接口映射','data'],[ks(T).length,'数据表名','data/tables'],[F.filter(x=>x.state==='风险').length,'版本差距','plan/风险']]
  return head('商城基座全景','从顾客下单到商户履约、财务对账。按业务进入，查看规则、异常和验收条件。')+
  '<div class="stat">'+cat(stats.map(([n,l,url])=>btn(url,'<b>'+n+'</b><small>'+l+' ↗</small>')))+'</div>'+
  '<section class="section strip"><div class="row space"><h3>一笔订单的完整路径</h3>'+btn('walk/4','查看流程分支 →')+'</div>'+
  chain([['登录注册','C01'],['选品加购','D01'],['结算提交','D02'],['支付核验','D03'],['履约收货','D05'],['按需售后','E02'],['财务对账','G07']].map(([a,b])=>[a,'f/'+b]))+'</section>'+
- sec('业务模块','<div class="grid">'+cat(groups.map(g=>box('<h3><span><em>'+subset(g)[0].id[0]+'</em>'+g+'</span><small>'+subset(g).length+' 项</small></h3><section>'+toFeatures(subset(g))+'</section>','topic')))+'</div>','点击功能下钻 · 风险代表待核差距，不代表线上故障')
+ sec('业务模块','<div class="grid">'+cat(groups.map(g=>box('<h3><span><em>'+subset(g)[0].id[0]+'</em>'+g+'</span><small>'+subset(g).length+' 项</small></h3><section>'+toFeatures(subset(g))+'</section>','topic')))+'</div>','点击功能下钻 · 风险项请按适用版本单独验证')
 }
 function feature(x){
  let source=uniq(x.pages.flatMap(i=>P[i].calls.map(c=>c.key)))
@@ -178,7 +178,7 @@ function editions(){
 }
 function plan(filter){
  const items=F.filter(x=>!filter||[x.kind,x.state,x.priority].includes(filter))
- return head('标准化改造规划','先核对影响交易和交付的差异，再决定配置化或独立模块。方案尚未进入开发。')+
+ return head('标准化改造规划','先核对影响交易和交付的差异，再决定配置化或独立模块。四项已在本地修复，强制邀请留给独立邀请版。')+
  '<div class="filters">'+cat(['','通用','配置','模块','专属','储备','风险','待验','未开发','P1','P2','P3'].map(k=>pill('plan/'+k,k||'全部',(filter||'')===k)))+'</div>'+
  note('通用基座、独立商家版与邀请版分开验收。独立分级定价不回并基座。当前提交未认定为交付稳定版。')+
  sec('功能决策　'+items.length,cat(items.map(x=>fold(x.id+'　'+esc(x.name)+'　'+tag(x.priority)+' '+tag(x.kind)+' '+tag(x.state),'<div class="stack"><p>限制　'+esc(x.constraint)+'</p><p>建议　'+esc(x.proposal)+'</p><p>影响　'+esc(x.impact)+'</p>'+pill('f/'+x.id,'业务与验收 →')+'</div>',filter==='风险'))))
@@ -213,7 +213,7 @@ function display(path,y=0){
  for(const n of document.querySelectorAll('aside button'))n.classList.toggle('chosen',n.dataset.go===base||n.dataset.go===path)
  for(const d of document.querySelectorAll('aside details'))if(d.querySelector('.chosen'))d.open=true
  const crumb=btn('home','灵启商城')+'　/　'+(loc?btn(base,loc[1]):'搜索')
- $('content').innerHTML='<div>'+crumb+'</div>'+routes[type](val)+'<div class="mainfoot">基座 '+esc(db.versions.join(' · 小程序 '))+'　/　静态调查 · 非线上验收<br>实现表示已见对应代码，待验表示缺少特定验证，风险需复核，未开发按基座范围判断。详见同目录的版本对照和验收清单。</div>'
+ $('content').innerHTML='<div>'+crumb+'</div>'+routes[type](val)+'<div class="mainfoot">基座 '+esc(db.versions.join(' · 小程序 '))+'　/　源码与本地验证 · 线上待验<br>实现表示已见对应代码，待验表示缺少特定验证，风险需复核，未开发按基座范围判断。详见同目录的版本对照和验收清单。</div>'
  $('back').disabled=!trail.length&&type==='home'
  window.scrollTo(0,y)
  if(type==='roles'&&val&&!y){const match=Array.from(document.querySelectorAll('article summary')).find(el=>el.textContent.startsWith(val));if(match)match.scrollIntoView({block:'center'})}

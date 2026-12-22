@@ -1,10 +1,11 @@
 <template>
   <div class="page-container business-mode-page">
-    <div class="heading"><div><h2>商城业务模块</h2><p>设置邀请、余额交易、多商户、推广资格、秒杀、复购与优惠券。直接推荐佣金比例与范围在客户奖金接入中配置。</p></div></div>
-    <el-alert title="邀请关系记录订单归属，推广资格决定谁可以获得佣金；佣金规则独立配置。普通顾客购物可给符合资格的邀请人计佣，无需自动升级。" type="info" :closable="false" show-icon />
+    <div class="heading"><div><h2>商城业务模块</h2><p>设置经营模式、余额交易、多商户、秒杀、复购与优惠券。</p></div></div>
+    <el-alert v-if="snapshot && form.businessMode" id="invitation-settings" title="所选经营模式不启用邀请。顾客可直接注册，原有邀请设置保留但不生效，历史关系不变。" type="info" :closable="false" show-icon />
+    <el-alert v-else-if="snapshot" title="邀请关系记录订单归属，推广资格决定谁可以获得佣金。直接推荐佣金比例与范围在客户奖金接入中配置。" type="info" :closable="false" show-icon />
     <el-card v-loading="loading" shadow="never">
       <el-form :model="form" label-position="left" label-width="132px" :disabled="loading || saving || !form.id">
-        <section v-if="!form.businessMode" id="invitation-settings"><h3>邀请与推广资格</h3>
+        <section v-if="snapshot && !form.businessMode" id="invitation-settings"><h3>邀请与推广资格</h3>
           <el-form-item label="邀请功能" class="toggle-row"><span class="toggle-state">{{ !snapshot ? '邀请状态未读取' : Number(form.invitationEnabled) === 1 ? '邀请开启（邀请码选填）' : '普通商城（无邀请）' }}</span><el-switch v-model="form.invitationEnabled" aria-label="启用邀请关系，注册无需邀请码" :active-value="1" :inactive-value="0" :disabled="!canEditInvitation" /></el-form-item>
           <p v-if="Number(form.invitationEnabled) === 1">邀请商城：已注册顾客分享公开页面时带本人邀请码；新顾客无需邀请码即可注册；分享链接自动带入邀请人。先注册后打开分享时，未绑定账号自动绑定一次；已经绑定的账号不更换邀请人。邀请关系不等于奖金资格。</p>
           <p v-else>普通商城模式：不显示新注册的邀请入口，新分享不带邀请码，旧邀请码也不能建立新的邀请关系；普通注册和购物不受影响，历史关系、订单和账务保留。</p>
@@ -21,7 +22,7 @@
             </el-radio-group>
           </el-form-item>
           <p>推广资格与邀请开关独立：邀请商城的已注册购物账号可邀请他人，只有取得推广资格的邀请人才能获得佣金；购买者可保持普通客户。</p>
-          <p>新客户基座默认关闭邀请、采用后台审核开通推广资格；需要普通商城时同时关闭推广资格和佣金，需要邀请商城时再开启邀请并配置佣金。</p>
+          <p>只有沿用存量配置时可以设置邀请。选择普通商城或直销／代理模式后，邀请和默认绑定主账号均不生效。</p>
           <p v-if="form.promotionJoinMode === 'DISABLED'">不自动开通推广资格；邀请功能开启时仍可保留一次性邀请关系。</p>
           <p v-else-if="form.promotionJoinMode === 'AUTO_ON_INVITE'">邀请功能开启时，用户在注册时绑定邀请人，或先注册后首次通过有效分享绑定邀请人，都会立即开通基础推广资格；无分享的新注册按已启用的默认主账号配置首次绑定时也适用。邀请功能关闭时不产生新的受邀开通。</p>
           <p v-else-if="form.promotionJoinMode === 'MANUAL_REVIEW'">购物不会自动开通推广资格。管理员审核客户要求的资料后，在会员管理中明确开通。</p>

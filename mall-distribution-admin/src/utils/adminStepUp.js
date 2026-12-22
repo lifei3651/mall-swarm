@@ -26,7 +26,10 @@ export const requestAdminStepUpToken = async (requestConfig) => {
     const encryptedConfig = await encryptSensitiveRequest({
       url: '/distribution/admin-auth/step-up',
       method: 'post',
-      data: { password, method, path },
+      data: {
+        password, method, path,
+        ...(method === 'PUT' && path.endsWith('/status') ? { status: String(requestConfig.params.status) } : {}),
+      },
       headers: { 'X-Admin-Client': 'admin-web' },
     })
     const response = await rawClient.request(encryptedConfig)
