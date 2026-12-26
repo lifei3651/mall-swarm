@@ -35,6 +35,7 @@ class FlashSaleFoundationTest {
     @Autowired private DmsShopAfterSaleDao afterSaleDao;
     @Autowired private ShopAfterSaleService shopAfterSaleService;
     @Autowired private FlashSaleService flashSaleService;
+    @Autowired private ShopService shopService;
 
     @Test
     void closedFlashSaleModuleCannotCreateOrReactivateButCanStopHistoricalActivity() {
@@ -59,6 +60,7 @@ class FlashSaleFoundationTest {
         jdbcTemplate.update("UPDATE dms_shop_product SET merchant_id=990031,merchant_name='历史商户' WHERE id=1");
         insertActivity(990031L, 1L, 1);
         insertActivity(990032L, 2L, 1);
+        jdbcTemplate.update("UPDATE dms_flash_sale_activity SET sku_id=3 WHERE id=990032");
         jdbcTemplate.update("""
                 INSERT INTO dms_shop_member
                 (id,user_id,phone,login_account,password_hash,nickname,status)
@@ -93,6 +95,7 @@ class FlashSaleFoundationTest {
         jdbcTemplate.update("UPDATE dms_shop_product SET merchant_id=990033,merchant_name='历史商户' WHERE id=1");
         insertActivity(990033L, 1L, 0);
         insertActivity(990034L, 2L, 0);
+        jdbcTemplate.update("UPDATE dms_flash_sale_activity SET sku_id=3 WHERE id=990034");
 
         RuntimeException rejected = assertThrows(RuntimeException.class,
                 () -> flashSaleService.updateStatus(990033L, 1));
@@ -103,6 +106,60 @@ class FlashSaleFoundationTest {
         assertEquals(1, activityDao.selectById(990034L).getStatus());
         assertEquals(List.of(990034L), flashSaleService.listFront().stream()
                 .map(item -> item.getActivity().getId()).toList());
+    }
+
+    @Test
+    void skuSelectionMustMatchCurrentProductEvenWhenReactivatingHistoricalOffers() {
+        jdbcTemplate.update("UPDATE dms_tenant SET flash_sale_enabled=1 WHERE id=1");
+        FlashSaleActivitySaveDTO dto = new FlashSaleActivitySaveDTO();
+        dto.setActivityName("秒杀规格校验");
+        dto.setProductId(1L);
+        dto.setFlashPrice(BigDecimal.TEN);
+        dto.setTotalStock(1);
+        dto.setPerUserLimit(1);
+        dto.setStartTime(LocalDateTime.now().minusMinutes(1));
+        dto.setEndTime(LocalDateTime.now().plusHours(1));
+        dto.setStatus(1);
+
+        assertTrue(assertThrows(RuntimeException.class, () -> flashSaleService.save(null, dto))
+                .getMessage().contains("请选择在售商品规格"));
+        dto.setSkuId(3L);
+        assertTrue(assertThrows(RuntimeException.class, () -> flashSaleService.save(null, dto))
+                .getMessage().contains("不匹配"));
+
+        insertActivity(990035L, 1L, 1);
+        assertTrue(flashSaleService.listFront().isEmpty());
+        assertEquals("INVALID", flashSaleService.listAdmin(1).get(0).getActivityState());
+        assertTrue(flashSaleService.updateStatus(990035L, 2));
+        assertThrows(RuntimeException.class, () -> flashSaleService.updateStatus(990035L, 1));
+        assertEquals(2, activityDao.selectById(990035L).getStatus());
+        dto.setSkuId(1L);
+        flashSaleService.save(990035L, dto);
+        assertEquals(1L, flashSaleService.listFront().get(0).getSku().getId());
+        assertTrue(flashSaleService.listFront().get(0).getNextChangeInMillis() > 0);
+        ShopOrderItemDTO item = new ShopOrderItemDTO();
+        item.setProductId(1L);
+        item.setSkuId(1L);
+        item.setQuantity(1);
+        ShopOrderSubmitDTO order = new ShopOrderSubmitDTO();
+        order.setBusinessType("FLASH_SALE");
+        order.setBusinessSourceId(990035L);
+        order.setReceiverProvince("湖南省");
+        order.setReceiverCity("长沙市");
+        order.setReceiverDistrict("岳麓区");
+        order.setItems(List.of(item));
+        assertEquals(0, BigDecimal.TEN.compareTo(shopService.quoteFreight(order, null).getProductAmount()));
+
+        jdbcTemplate.update("UPDATE dms_shop_sku SET status=0 WHERE id=1");
+        assertTrue(flashSaleService.listFront().isEmpty());
+        assertThrows(RuntimeException.class, () -> flashSaleService.updateStatus(990035L, 1));
+        dto.setSkuId(null);
+        assertThrows(RuntimeException.class, () -> flashSaleService.save(990035L, dto));
+        jdbcTemplate.update("UPDATE dms_shop_sku SET status=0 WHERE id=2");
+        flashSaleService.save(990035L, dto);
+        assertEquals("ACTIVE", flashSaleService.listFront().get(0).getActivityState());
+        jdbcTemplate.update("UPDATE dms_shop_sku SET status=1 WHERE id=2");
+        assertTrue(flashSaleService.listFront().isEmpty());
     }
 
     private void insertActivity(Long id, Long productId, int status) {

@@ -8,6 +8,8 @@ const api = vi.hoisted(() => ({
 }))
 const chart = vi.hoisted(() => ({ init: vi.fn(), setOption: vi.fn(), clear: vi.fn(), dispose: vi.fn() }))
 vi.mock('@/api/audit', () => api)
+const access = vi.hoisted(() => ({ manage: false }))
+vi.mock('@/store', () => ({ useAppStore: () => ({ hasPermission: key => key === 'finance:manage' && access.manage }) }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }))
 vi.mock('@/utils/echarts', () => ({ default: { init: chart.init } }))
 
@@ -23,6 +25,7 @@ const start = () => (wrapper = mount(Finance, { global: {
 } }))
 beforeEach(() => {
   vi.clearAllMocks()
+  access.manage = false
   requests = []
   api.getFinanceSummary.mockImplementation(params => {
     const pending = deferred()
@@ -165,5 +168,21 @@ describe('财务筛选异步响应', () => {
     await flushPromises()
     expect(page.summary).toEqual({})
     expect(chart.init).not.toHaveBeenCalled()
+  })
+})
+
+describe('财务风险规则权限', () => {
+  it.each([false, true])('财务管理权限 %s 时只显示允许的操作', async (manage) => {
+    access.manage = manage
+    const w = start()
+    requests[0].resolve({ data: {} })
+    await flushPromises()
+    expect(w.vm.canManageRisk).toBe(manage)
+    expect(w.text()).toContain('部分退款按净额计入利润')
+    const save = w.vm.submitRiskRule({ id: 1, ruleCode: 'PROFIT_RATE_MIN' })
+    await flushPromises()
+    if (manage) requests[1].resolve({ data: {} })
+    await save
+    expect(api.saveRiskRule).toHaveBeenCalledTimes(manage ? 1 : 0)
   })
 })

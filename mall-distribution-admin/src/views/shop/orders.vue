@@ -10,11 +10,55 @@
     />
     <header class="order-title">
       <h2>订单管理</h2>
-      <div v-if="orders.length" class="table-navigation" role="group" aria-label="横向滚动订单表格">
-        <button type="button" @click="orderTable?.setScrollLeft(0)"><el-icon><ArrowLeft /></el-icon>商品与订单</button>
-        <button type="button" @click="orderTable?.setScrollLeft(Number.MAX_SAFE_INTEGER)">物流与备注<el-icon><ArrowRight /></el-icon></button>
-      </div>
+      <el-button type="primary" :icon="Download" :loading="exportLoading" @click="handleExportOrders">导出订单</el-button>
     </header>
+    <div class="search-container order-search-panel">
+      <el-form :inline="true" :model="query">
+        <el-form-item class="order-keyword">
+          <el-input v-model="query.keyword" aria-label="订单搜索" :prefix-icon="Search" placeholder="搜索订单号、收货人、手机号或客服备注" title="按订单号、联合支付单号、收货人、手机号或客服备注搜索" clearable @keyup.enter="handleOrderSearch" />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" :loading="orderLoading" @click="handleOrderSearch">查询</el-button>
+          <el-button @click="resetOrderQuery">重置</el-button>
+        </el-form-item>
+        <template v-if="showShipmentTools">
+          <el-form-item class="order-batch-actions">
+            <el-button :icon="Van" :aria-expanded="toolsVisible" @click="toolsVisible = !toolsVisible">发货工具</el-button>
+            <el-upload
+              v-if="canImportShipments"
+              accept=".xlsx,.xls"
+              :show-file-list="false"
+              :http-request="handleShipmentImport"
+              :disabled="importLoading"
+            >
+              <el-button type="primary" plain :icon="Upload" :loading="importLoading">导入物流并发货</el-button>
+            </el-upload>
+          </el-form-item>
+        </template>
+      </el-form>
+      <section v-if="showShipmentTools && toolsVisible" class="shipping-workflow-tip">
+        <div class="shipment-downloads">
+            <el-tooltip content="表格只处理订单号、物流公司、物流单号和发货数量" placement="top">
+              <el-button type="primary" plain :icon="Download" :loading="templateLoading" @click="handleDownloadShipmentTemplate">下载发货表</el-button>
+            </el-tooltip>
+            <el-tooltip content="下载空白模板和填写说明，不包含真实订单数据" placement="top">
+              <el-button plain :icon="Download" :loading="importTemplateLoading" @click="handleDownloadShipmentImportTemplate">下载导入模板</el-button>
+            </el-tooltip>
+        </div>
+        <strong>{{ canImportShipments ? '导入说明与默认物流设置' : '默认物流设置' }}</strong>
+        <p v-if="canImportShipments">仅为现有且可发货的订单导入物流，不会新建订单。系统只读取订单号、物流公司、物流单号和发货数量；不可发货的行会跳过并列出原因，其他正确行继续处理。拆成多个包裹时复制订单行，多个订单合箱时可填写相同物流信息。</p>
+        <div class="default-logistics-row">
+          <strong>默认物流商</strong>
+          <el-select v-model="defaultLogisticsCompany" filterable placeholder="请选择默认物流公司" style="width:220px">
+            <el-option v-for="company in logisticsCompanyOptions" :key="company" :label="company" :value="company" />
+          </el-select>
+          <el-button type="primary" plain :loading="logisticsPreferenceSaving" @click="saveLogisticsPreference">保存默认</el-button>
+          <span v-if="canImportShipments">下载发货表时自动填入。导入表物流公司留空时也使用该默认值，仍可逐行覆盖。</span>
+          <span v-else>下载发货表和手工发货时自动填入，可逐单修改。</span>
+        </div>
+      </section>
+    </div>
+
     <nav class="order-state-nav" aria-label="订单状态筛选">
       <button
         v-for="item in orderStateOptions"
@@ -31,82 +75,64 @@
       </button>
     </nav>
 
-    <div class="search-container order-search-panel">
-      <el-form :inline="true" :model="query">
-        <el-form-item label="订单搜索">
-          <el-input v-model="query.keyword" placeholder="订单号、联合支付单号、收货人、手机号或客服备注" title="按订单号、联合支付单号、收货人、手机号或客服备注搜索" clearable @keyup.enter="handleOrderSearch" />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :icon="Search" :loading="orderLoading" @click="handleOrderSearch">查询</el-button>
-          <el-button :icon="Refresh" @click="resetOrderQuery">重置</el-button>
-        </el-form-item>
-        <el-form-item class="order-batch-actions">
-          <el-button :icon="Download" :loading="exportLoading" @click="handleExportOrders">导出订单</el-button>
-          <template v-if="showShipmentTools">
-            <el-tooltip content="表格只处理订单号、物流公司、物流单号和发货数量" placement="top">
-              <el-button type="success" plain :icon="Download" :loading="templateLoading" @click="handleDownloadShipmentTemplate">下载发货表</el-button>
-            </el-tooltip>
-            <el-tooltip content="下载空白模板和填写说明，不包含真实订单数据" placement="top">
-              <el-button plain :icon="Download" :loading="importTemplateLoading" @click="handleDownloadShipmentImportTemplate">下载导入模板</el-button>
-            </el-tooltip>
-            <el-upload
-              v-if="canImportShipments"
-              accept=".xlsx,.xls"
-              :show-file-list="false"
-              :http-request="handleShipmentImport"
-              :disabled="importLoading"
-            >
-              <el-button type="warning" plain :icon="Upload" :loading="importLoading">导入物流并发货</el-button>
-            </el-upload>
-          </template>
-        </el-form-item>
-      </el-form>
-      <details v-if="showShipmentTools" class="shipping-workflow-tip">
-        <summary>{{ canImportShipments ? '导入说明与默认物流设置' : '默认物流设置' }}</summary>
-        <p v-if="canImportShipments">仅为现有且可发货的订单导入物流，不会新建订单。系统只读取订单号、物流公司、物流单号和发货数量；不可发货的行会跳过并列出原因，其他正确行继续处理。拆成多个包裹时复制订单行，多个订单合箱时可填写相同物流信息。</p>
-        <div class="default-logistics-row">
-          <strong>默认物流商</strong>
-          <el-select v-model="defaultLogisticsCompany" filterable placeholder="请选择默认物流公司" style="width:220px">
-            <el-option v-for="company in logisticsCompanyOptions" :key="company" :label="company" :value="company" />
-          </el-select>
-          <el-button type="primary" plain :loading="logisticsPreferenceSaving" @click="saveLogisticsPreference">保存默认</el-button>
-          <span v-if="canImportShipments">下载发货表时自动填入。导入表物流公司留空时也使用该默认值，仍可逐行覆盖。</span>
-          <span v-else>下载发货表和手工发货时自动填入，可逐单修改。</span>
-        </div>
-      </details>
-    </div>
-
     <el-alert v-if="orderSearchFeedback" :title="orderSearchFeedback" type="warning" :closable="false" show-icon class="search-feedback" />
 
     <el-table ref="orderTable" scrollbar-always-on class="order-table" :data="orders" v-loading="orderLoading" :empty-text="orderEmptyText" style="width: 100%">
-          <el-table-column label="商品名称" min-width="176">
+          <el-table-column type="expand" width="38">
             <template #default="{ row }">
-              <div class="order-item-cell-list">
-                <div v-for="item in row.items || []" :key="item.id" class="order-item-cell product-name-item">
-                  <strong>{{ item.productName || '商品' }}<small v-if="approvedLineQuantity(row, item)" class="refund-line">已退 {{ approvedLineQuantity(row, item) }} 件</small></strong>
+              <el-descriptions class="order-detail" :column="1" border>
+                <el-descriptions-item label="物流信息">
+                  <div v-if="shipmentRows(row).length" class="shipment-list">
+                    <div v-for="(shipment, index) in shipmentRows(row)" :key="`${shipment.deliveryCompany}-${shipment.deliveryNo}-${index}`">
+                      <span>{{ shipment.deliveryCompany || '-' }}</span>
+                      <div class="sub">{{ shipment.deliveryNo || '-' }}</div>
+                      <div class="sub">发货 {{ shipment.shipmentQuantity || 0 }} 件</div>
+                      <el-button
+                        v-if="shipment.source === 'WECHAT_EXPRESS' && canMerchantFulfill(row) && !hasPendingAfterSale(row) && [1, 2].includes(Number(row.order?.status))"
+                        type="danger"
+                        link
+                        size="small"
+                        @click.stop="cancelWechatShipment(row, shipment)"
+                      >撤销微信运单</el-button>
+                    </div>
+                    <div v-if="row.autoReceiveEnabled" class="sub auto-receive-deadline">
+                      {{ formatDateTime(row.autoReceiveDeadline) }} 自动收货
+                    </div>
+                    <el-button type="primary" link size="small" @click="openTracking(row)">查看轨迹</el-button>
+                  </div>
+                  <span v-else>-</span>
+                </el-descriptions-item>
+                <el-descriptions-item label="收货信息">
+                  <div>{{ row.order?.receiverName }} {{ row.order?.receiverPhone }}</div>
+                  <div class="sub">{{ row.order?.receiverAddress }}</div>
+                </el-descriptions-item>
+                <el-descriptions-item label="客服备注">
+                  <div class="service-remark-cell">
+                    <el-tooltip v-if="row.serviceRemark" :content="row.serviceRemark" placement="top" :show-after="300">
+                      <span class="service-remark-preview">{{ row.serviceRemark }}</span>
+                    </el-tooltip>
+                    <span v-else class="sub">暂无备注</span>
+                    <el-button type="primary" link @click.stop="openServiceRemark(row)">
+                      {{ row.serviceRemark ? '修改' : '添加' }}
+                    </el-button>
+                  </div>
+                </el-descriptions-item>
+              </el-descriptions>
+            </template>
+          </el-table-column>
+          <el-table-column label="商品名称" min-width="175">
+            <template #default="{ row }">
+              <div v-for="item in row.items || []" :key="item.id" class="order-item-cell">
+                <el-image v-if="item.productCover" class="order-thumb" :src="item.productCover" fit="cover" lazy />
+                <div>
+                  <strong>{{ item.productName || '商品' }}</strong>
+                  <div class="sub">{{ formatProductSpec(item) }} × {{ Number(item.quantity || 0) }} 件</div>
+                  <small v-if="approvedLineQuantity(row, item)" class="refund-line">已退 {{ approvedLineQuantity(row, item) }} 件</small>
                 </div>
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="商品规格" min-width="100">
-            <template #default="{ row }">
-              <div class="order-item-cell-list">
-                <div v-for="item in row.items || []" :key="item.id" class="order-item-cell product-spec-item">
-                  {{ formatProductSpec(item) }}
-                </div>
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column label="商品数量" width="82" align="center">
-            <template #default="{ row }">
-              <div class="order-item-cell-list">
-                <div v-for="item in row.items || []" :key="item.id" class="order-item-cell product-quantity-item">
-                  {{ Number(item.quantity || 0) }} 件
-                </div>
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column label="订单编号" min-width="177">
+          <el-table-column label="订单编号" min-width="145">
             <template #default="{ row }">
               <div class="order-no">
                 <span class="order-no-label">订单号</span>
@@ -120,18 +146,26 @@
               <el-tag v-if="row.order?.businessType && row.order.businessType !== 'NORMAL'" size="small" effect="plain" :type="row.order.businessType === 'FLASH_SALE' ? 'danger' : 'warning'">{{ row.order.businessType === 'FLASH_SALE' ? '秒杀订单' : '复购订单' }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="购买账号" min-width="114">
+          <el-table-column label="购买账号" min-width="110">
             <template #default="{ row }">
               <span class="buyer-account">{{ row.memberAccount || '-' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="履约状态" width="91">
+          <el-table-column label="订单总金额" width="100" align="right">
+            <template #default="{ row }">
+              <span>¥{{ money(row.order?.payAmount) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="下单时间" width="106">
+            <template #default="{ row }">{{ formatDateTime(row.order?.createTime) }}</template>
+          </el-table-column>
+          <el-table-column label="履约状态" width="86">
             <template #default="{ row }">
               <el-tag :type="orderDisplayTag(row)">{{ orderDisplayStatus(row) }}</el-tag>
               <el-tag v-if="isMerchantUser && row.merchantFulfillmentAllowed === false" size="small" type="danger" effect="plain">平台接管</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="售后 / 退款" width="132">
+          <el-table-column label="售后 / 退款" width="110">
             <template #default="{ row }">
               <div v-if="activeAfterSale(row)" class="after-sale-summary">
                 <el-tag size="small" :type="afterSaleTag(activeAfterSale(row).status)">
@@ -154,66 +188,17 @@
               <span v-if="!activeAfterSale(row) && !hasApprovedRefund(row)">-</span>
             </template>
           </el-table-column>
-          <el-table-column label="订单总金额" width="105">
-            <template #default="{ row }">
-              <span>¥{{ money(row.order?.payAmount) }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column v-if="!isMerchantUser && canReadOrderFinance" label="奖金总拨出" width="110">
+          <el-table-column v-if="!isMerchantUser && canReadOrderFinance" label="奖金总拨出" width="100" align="right">
             <template #default="{ row }">
               <span :class="{ danger: payoutExceeded(row.order?.payAmount, row.finance?.bonusAmount) }">
                 ¥{{ money(row.finance?.bonusAmount) }}
               </span>
             </template>
           </el-table-column>
-          <el-table-column label="物流信息" width="155">
-            <template #default="{ row }">
-              <div v-if="shipmentRows(row).length" class="shipment-list">
-                <div v-for="(shipment, index) in shipmentRows(row)" :key="`${shipment.deliveryCompany}-${shipment.deliveryNo}-${index}`">
-                  <span>{{ shipment.deliveryCompany || '-' }}</span>
-                  <div class="sub">{{ shipment.deliveryNo || '-' }}</div>
-                  <div class="sub">发货 {{ shipment.shipmentQuantity || 0 }} 件</div>
-                  <el-button
-                    v-if="shipment.source === 'WECHAT_EXPRESS' && canMerchantFulfill(row) && !hasPendingAfterSale(row) && [1, 2].includes(Number(row.order?.status))"
-                    type="danger"
-                    link
-                    size="small"
-                    @click.stop="cancelWechatShipment(row, shipment)"
-                  >撤销微信运单</el-button>
-                </div>
-                <div v-if="row.autoReceiveEnabled" class="sub auto-receive-deadline">
-                  {{ formatDateTime(row.autoReceiveDeadline) }} 自动收货
-                </div>
-                <el-button type="primary" link size="small" @click="openTracking(row)">查看轨迹</el-button>
-              </div>
-              <span v-else>-</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="下单时间" width="150">
-            <template #default="{ row }">{{ formatDateTime(row.order?.createTime) }}</template>
-          </el-table-column>
-          <el-table-column label="收货信息" min-width="190">
-            <template #default="{ row }">
-              <div>{{ row.order?.receiverName }} {{ row.order?.receiverPhone }}</div>
-              <div class="sub">{{ row.order?.receiverAddress }}</div>
-            </template>
-          </el-table-column>
-          <el-table-column label="客服备注" width="160">
-            <template #default="{ row }">
-              <div class="service-remark-cell">
-                <el-tooltip v-if="row.serviceRemark" :content="row.serviceRemark" placement="top" :show-after="300">
-                  <span class="service-remark-preview">{{ row.serviceRemark }}</span>
-                </el-tooltip>
-                <span v-else class="sub">暂无备注</span>
-                <el-button type="primary" link @click.stop="openServiceRemark(row)">
-                  {{ row.serviceRemark ? '修改' : '添加' }}
-                </el-button>
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" fixed="right" width="148">
+          <el-table-column label="操作" fixed="right" width="142" align="right">
             <template #default="{ row }">
               <div class="order-actions">
+                <el-button link title="展开物流信息、收货信息和客服备注" @click.stop="orderTable?.toggleRowExpansion(row)">详情</el-button>
                 <el-dropdown
                   v-if="canHandleAfterSale && canMerchantFulfill(row) && Number(activeAfterSale(row)?.status) === 0"
                   trigger="click"
@@ -342,11 +327,15 @@
       </div>
     </el-dialog>
 
-    <el-dialog v-model="shipDialogVisible" :show-close="!shipSubmitting" :close-on-click-modal="!shipSubmitting" :close-on-press-escape="!shipSubmitting" :title="currentOrder?.order?.status === 2 ? '添加物流包裹' : '订单发货'" class="admin-operation-dialog admin-operation-dialog--form">
+    <el-dialog v-model="shipDialogVisible" :show-close="!shipSubmitting" :close-on-click-modal="!shipSubmitting" :close-on-press-escape="!shipSubmitting" :title="currentOrder?.order?.status === 2 ? '添加物流包裹' : '订单发货'" class="admin-operation-dialog admin-operation-dialog--form" :style="shipMode === 'MANUAL' ? { '--el-dialog-width': 'min(468px, calc(100vw - 32px))' } : {}">
+      <div v-if="currentOrder" class="ship-overview">
+        <el-image v-if="shippingLines[0]?.item.productCover" class="order-thumb" :src="shippingLines[0].item.productCover" fit="cover" />
+        <div><strong>{{ shippingLines[0]?.item.productName || '剩余可发 ' + remainingShipmentQuantity(currentOrder) + ' 件' }}{{ shippingLines.length > 1 ? ' 等' + shippingLines.length + '种商品' : '' }}</strong>
+          <div class="sub">订单号 {{ currentOrder.order?.orderNo }}</div>
+        </div>
+        <el-tag size="small" :type="orderDisplayTag(currentOrder)">{{ orderDisplayStatus(currentOrder) }}</el-tag>
+      </div>
       <el-form :model="shipForm" :disabled="shipSubmitting" label-width="92px">
-        <el-form-item label="订单号">
-          <el-input :model-value="currentOrder?.order?.orderNo" disabled />
-        </el-form-item>
         <el-form-item v-if="shipmentRows(currentOrder).length" label="已有包裹">
           <div class="existing-shipments">
             <div v-for="(shipment, index) in shipmentRows(currentOrder)" :key="`${shipment.deliveryCompany}-${shipment.deliveryNo}-${index}`">
@@ -355,13 +344,14 @@
             </div>
           </div>
         </el-form-item>
-        <el-form-item v-if="hasApprovedRefund(currentOrder)" label="待发商品">
-          <div v-if="packingLines(currentOrder).length">
-            <div v-for="line in packingLines(currentOrder)" :key="line.item.id">
+        <el-form-item v-if="hasApprovedRefund(currentOrder) || currentOrder?.items?.length > 1" label="待发商品">
+          <div v-if="shippingLines.length">
+            <div v-for="line in shippingLines" :key="line.item.id">
               {{ line.item.productName }} · {{ formatProductSpec(line.item) }} × {{ line.quantity }}
             </div>
           </div>
           <span v-else>请对照退款明细和已有包裹核实剩余商品。</span>
+          <div v-if="hasApprovedRefund(currentOrder)" class="refund-line">已退款 {{ approvedRefundQuantity(currentOrder) }} 件，本次不发。</div>
         </el-form-item>
         <el-form-item label="发货方式">
           <el-radio-group v-model="shipMode">
@@ -813,9 +803,9 @@
 import ReturnAddressCheck from './ReturnAddressCheck.vue'
 import { couponRefundPreview, proportionalRefundPreview } from '@/utils/couponAmounts'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowLeft, ArrowRight, Download, Refresh, Search, Upload } from '@element-plus/icons-vue'
+import { Download, Search, Upload, Van } from '@element-plus/icons-vue'
 import {
   auditShopAfterSale,
   cancelWechatExpressOrder,
@@ -851,6 +841,8 @@ import { resolveOrderAdminAccess } from '@/utils/orderAdminPermissions'
 
 const appStore = useAppStore()
 const route = useRoute()
+const router = useRouter()
+const toolsVisible = ref(false)
 const isMerchantUser = computed(() => Boolean(appStore.userInfo?.merchantId))
 const orderAdminAccess = computed(() => resolveOrderAdminAccess(appStore.hasPermission))
 const canHandleAfterSale = computed(() => orderAdminAccess.value.canHandleAfterSale)
@@ -1197,19 +1189,22 @@ const handleOrderSearch = () => {
 }
 
 const changeOrderState = (orderState) => {
-  if (query.value.orderState === orderState) return
-  query.value.orderState = orderState
-  pagination.value.page = 1
-  fetchOrders()
+  if (query.value.orderState === orderState || !orderStateOptions.value.some(item => item.value === orderState)) return
+  const next = { ...route.query }
+  if (orderState) next.orderState = orderState
+  else delete next.orderState
+  // 由下方路由监听统一加载，避免侧栏与页签分别查询一次。
+  return router.replace({ query: next, hash: route.hash })
 }
 
 watch(() => route.query.orderState, (value) => {
   const next = orderStateOptions.value.some((item) => item.value === value) ? String(value) : ''
   if (next === query.value.orderState) return
   query.value.orderState = next
+  toolsVisible.value = false
   pagination.value.page = 1
   fetchOrders()
-})
+}, { flush: 'sync' })
 
 const resetOrderQuery = () => {
   query.value.keyword = ''
@@ -1353,6 +1348,7 @@ const downloadWechatExpressLabel = (base64, deliveryNo) => {
   }
 }
 
+const shippingLines = computed(() => packingLines(currentOrder.value))
 const openShip = (row) => {
   if (shipSubmitting.value) return
   currentOrder.value = row
@@ -1815,10 +1811,6 @@ onBeforeUnmount(() => {
   width: min(390px, 100%);
 }
 
-.order-item-cell-list {
-  display: grid;
-}
-
 .service-remark-cell {
   display: flex;
   min-width: 0;
@@ -1851,7 +1843,7 @@ onBeforeUnmount(() => {
 }
 
 .order-table :deep(.el-table__cell) {
-  padding: 10px 6px;
+  padding: 8px 0;
 }
 
 .order-table :deep(.cell) {
@@ -1865,23 +1857,8 @@ onBeforeUnmount(() => {
   padding: 7px 0;
 }
 
-.refund-line { margin-left: 6px; color: var(--admin-muted); white-space: nowrap; }
-.product-name-item strong {
-  color: var(--admin-text);
-  line-height: 1.45;
-}
-
-.product-spec-item {
-  color: var(--admin-muted);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.product-quantity-item {
-  justify-content: center;
-  color: var(--admin-text);
-  font-weight: 600;
-}
+.refund-line { color: var(--admin-muted); }
+.order-item-cell strong { color: var(--admin-text); line-height: 1.45; }
 
 .order-item-cell + .order-item-cell {
   border-top: 1px dashed #ebeef5;
@@ -1897,6 +1874,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 10px;
+  justify-content: flex-end;
   align-items: center;
 }
 
@@ -2168,10 +2146,20 @@ onBeforeUnmount(() => {
   background: #f5f7fa;
 }
 
-.order-title { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin: 0 0 4px; }
-.table-navigation { display: flex; flex-wrap:wrap; gap:12px; }
-.table-navigation button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 0; color: var(--admin-primary); background: transparent; border: none; font-size: 13px; cursor: pointer; }
-.table-navigation button:hover { text-decoration: underline; }
+.order-title { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin: 0 0 16px; }
+.order-search-panel.search-container { padding: 0; margin-bottom: 8px; background: transparent; }
+.order-search-panel :deep(.el-form--inline) { gap: 10px; }
+.order-search-panel :deep(.order-keyword) { max-width: 370px; }
+.order-search-panel :deep(.el-button) { min-width: 0; }
+.shipping-workflow-tip { background: var(--admin-subtle); padding: 14px; border-radius: 9px; }
+.shipment-downloads { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.shipment-downloads :deep(.el-button) { margin: 0; }
+.order-detail { padding: 4px 18px; max-width: 920px; overflow-wrap: anywhere; }
+.order-detail :deep(.el-descriptions__label) { width: 112px; }
+.order-item-cell, .ship-overview { gap: 10px; overflow-wrap: anywhere; }
+.order-thumb { width: 40px; height: 44px; border-radius: 7px; flex: none; }
+.ship-overview { display:flex; align-items:center; padding: 12px; margin-bottom: 16px; background: var(--admin-subtle); border-radius: 9px; }
+.ship-overview .el-tag { margin-left: auto; flex: none; }
 .order-table :deep(.el-scrollbar__bar.is-horizontal) { bottom: 0; }
 .order-table :deep(.el-scrollbar__bar.is-horizontal .el-scrollbar__thumb) { background: #536683; opacity: .45; }
 .order-table :deep(.el-table__body tr:last-child td.el-table__cell) { padding-bottom: 20px; }
@@ -2180,7 +2168,6 @@ onBeforeUnmount(() => {
 .order-state-nav button::after { bottom: 0; }
 .order-search-panel :deep(.el-form--inline > .el-form-item:first-child) { flex: 1 0 min(345px, 100%); }
 .order-batch-actions { margin-left:auto !important; }
-.shipping-workflow-tip summary { width: max-content; max-width: 100%; cursor: pointer; color: var(--admin-primary); }
 .shipping-workflow-tip p { padding-top: 6px; }
 .default-logistics-row > span { flex: 1 1 280px; }
 .order-no { overflow-wrap: anywhere; font-size: 13px; }

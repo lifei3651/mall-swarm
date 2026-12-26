@@ -31,6 +31,15 @@ public class ImportController {
     private final ExternalTeamMigrationService externalTeamMigrationService;
     private final ImportExecutionGuard importExecutionGuard;
 
+    @Operation(summary = "校验外部团队并预览期初汇总，不写入")
+    @PostMapping("/external-team/preview")
+    public CommonResult<ExternalTeamMigrationService.Preview> previewExternalTeam(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(required = false) Long anchorAgentId) {
+        return CommonResult.success(importExecutionGuard.execute(
+                () -> externalTeamMigrationService.preview(file, anchorAgentId)));
+    }
+
     @Operation(summary = "外部团队整体平移")
     @PostMapping("/external-team/file")
     public CommonResult<ImportResultVO> migrateExternalTeam(

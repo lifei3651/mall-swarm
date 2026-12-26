@@ -7,6 +7,8 @@ import java.math.BigDecimal;
 /** 外部平台团队平移行。历史数据只做期初数，不参与历史奖金重算。 */
 @Data
 public class ExternalTeamMemberDTO implements Serializable {
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private int fileRow;
     private String externalMemberCode;
     private String phone;
     private String nickname;

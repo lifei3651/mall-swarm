@@ -152,11 +152,13 @@ public class AdminSecurityConfig implements WebMvcConfigurer {
         @Override
         public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
             try {
-                boolean success = ex == null && response.getStatus() < 400;
+                String outcome = (String) request.getAttribute(AdminAuditResultAdvice.ATTRIBUTE);
+                if (ex != null || response.getStatus() >= 400) outcome = "失败";
+                boolean success = outcome == null || "请求成功".equals(outcome) || "成功".equals(outcome);
                 // 会员调级由业务服务写入带会员身份、前后级别和原因的详细审计记录。
                 // 成功请求不再额外写一条只有 URI 的通用 ADMIN_API 记录；失败请求仍保留通用失败日志。
                 if (shouldLog(request) && !(hasDetailedBusinessLog(request) && success)) {
-                    String remark = describeRequest(request) + "，结果：" + (success ? "成功" : "失败")
+                    String remark = describeRequest(request) + "，执行结果：" + (outcome == null ? "待核实" : outcome)
                             + "（HTTP " + response.getStatus() + "）";
                     operationLogService.log("ADMIN_API", request.getMethod(), "HTTP", request.getRequestURI(),
                             null, null, remark);
@@ -196,6 +198,12 @@ public class AdminSecurityConfig implements WebMvcConfigurer {
         private String describeRequest(HttpServletRequest request) {
             String path = request.getRequestURI();
             String method = request.getMethod();
+            if (path.matches("/distribution/withdraw/[^/]+/payout/start")) return "发起提现打款";
+            if (path.matches("/distribution/withdraw/[^/]+/payout/reconcile")) return "核对提现打款";
+            if (path.startsWith("/distribution/import/orders/")) return "导入历史订单";
+            if (path.equals("/distribution/import/external-team/preview")) return "预览外部团队（不导入）";
+            if (path.startsWith("/distribution/import/external-team/")) return "外部团队平移";
+            if (path.startsWith("/distribution/import/agents/")) return "导入会员";
             if (path.matches("/shop/admin/members/[^/]+/level")) return "调整会员级别";
             if (path.matches("/shop/admin/members/[^/]+/status")) return "修改登录账号状态";
             if (path.matches("/shop/admin/members/[^/]+/unlock")) return "解除会员登录锁定";

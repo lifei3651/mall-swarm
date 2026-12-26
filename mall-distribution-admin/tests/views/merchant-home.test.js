@@ -60,7 +60,7 @@ describe('商户首页岗位入口', () => {
     expect(api.getAdminOrderWorkSummary).toHaveBeenCalledTimes(1)
     expect(api.listMerchantAccounts).not.toHaveBeenCalled()
     await wrapper.findAll('.action-card')[0].trigger('click')
-    expect(api.push).toHaveBeenCalledWith('/shop/orders')
+    expect(api.push).toHaveBeenCalledWith('/shop/orders?orderState=PENDING_SHIPMENT')
     await wrapper.findAll('.action-card')[1].trigger('click')
     expect(api.push).toHaveBeenLastCalledWith('/shop/service-tickets')
   })

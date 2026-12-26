@@ -37,7 +37,7 @@ public class DmsImportDetail implements Serializable {
 
     /**
      * 状态
-     * 0-待处理 1-成功 2-失败
+     * 0-待处理 1-成功 2-失败 3-重复跳过
      */
     @Schema(description = "status")
     private Integer status;

@@ -4,10 +4,14 @@ vi.mock('@/api/shop', () => ({ getStorefrontBusinessConfig: read }))
 import { modeMenuAllowed, isTeamBusinessPath, refreshCustomerBusinessMode } from '../../src/utils/customerBusinessMode'
 describe('模式菜单及重新读取', () => {
   it('存量保留团队菜单，新模式精简团队与奖金菜单但保留历史资金入口', () => {
+    expect(modeMenuAllowed('/import/agents', null)).toBe(true)
+    expect(modeMenuAllowed('/import/agents', null, false)).toBe(false)
     expect(modeMenuAllowed('/members/tree', null)).toBe(true)
     expect(modeMenuAllowed('/members/tree', null, false)).toBe(false)
     expect(modeMenuAllowed('/account/flows', null, false)).toBe(true)
     for (const mode of ['NORMAL', 'AGENCY']) {
+      expect(modeMenuAllowed('/import/agents', mode)).toBe(false)
+      expect(modeMenuAllowed('/import/orders', mode)).toBe(true)
       expect(modeMenuAllowed('/members/tree', mode)).toBe(false)
       expect(modeMenuAllowed('/commission/records', mode)).toBe(false)
       expect(modeMenuAllowed('/withdraw/list', mode)).toBe(true)

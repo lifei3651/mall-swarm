@@ -22,6 +22,7 @@
       <el-button @click="handleExport">导出Excel</el-button>
     </div>
 
+    <div class="receipt-note">按订单支付时间统计，后续退款计回原订单。部分退款按净额计入利润，全额退款利润为零。「订单奖金与利润追溯」排除所有有售后记录的订单，两页合计可能不同。</div>
     <p v-if="reportMessage" class="report-message" role="status">{{ reportMessage }}</p>
     <div v-else class="summary-grid" v-loading="loading">
       <div class="summary-item">
@@ -91,7 +92,7 @@
         <strong>¥{{ money(summary.manualBalanceAddedAmount) }}</strong>
       </div>
       <div class="receipt-note">
-        订单按支付时间归档，退款截至当前并归回原订单；手动加余额按流水发生时间统计。余额支付是站内扣款，手动加余额不是微信/支付宝收款，均不可与外部收款重复相加。渠道实际到账以平台账单核对为准。
+        净收为成功支付减成功退款。商城余额支付为站内扣款，手动加余额按流水时间统计，两者均不计入外部收款。渠道到账请核对平台账单。
       </div>
     </div>
 
@@ -99,7 +100,7 @@
       class="hint"
       type="info"
       :closable="false"
-      title="统计口径：原始产品成本保留作下单快照；账面利润按净收款减去退款后剩余商品成本、净奖金和分账计算。未过售后期的利润仍为预计，全额退款订单利润为零。"
+      title="原始产品成本为下单快照。账面利润按净收款减去退款后剩余商品成本、净奖金和分账计算。未过售后期的利润仍为预计。"
     />
 
     <div v-if="riskAlerts.length" class="alert-list">
@@ -133,7 +134,7 @@
         <el-alert
           type="info"
           :closable="false"
-          title="退款统一从“商城管理 → 订单管理 → 售后审核”办理"
+          title="退款统一从“订单与售后 → 订单管理 → 售后审核”办理"
           description="必须按订单商品和实际退回件数退款。系统自动拆分商品款与运费、精确冲减件数/团队业绩/奖金；财务页不再允许手填金额，防止账实不符。"
         />
       </el-tab-pane>
@@ -143,16 +144,18 @@
           <el-table-column prop="ruleName" label="风险规则" min-width="180" />
           <el-table-column prop="thresholdValue" label="规则阈值" width="180">
             <template #default="{ row }">
-              <el-input-number v-model="row.thresholdValue" :precision="4" :step="0.01" />
+              <span v-if="!canManageRisk">{{ row.thresholdValue ?? '—' }}</span>
+              <el-input-number v-else v-model="row.thresholdValue" :precision="4" :step="0.01" />
             </template>
           </el-table-column>
           <el-table-column prop="enabled" label="规则状态" width="100">
             <template #default="{ row }">
-              <el-switch v-model="row.enabled" :active-value="1" :inactive-value="0" />
+              <span v-if="!canManageRisk">{{ Number(row.enabled) === 1 ? '启用' : '关闭' }}</span>
+              <el-switch v-else v-model="row.enabled" :active-value="1" :inactive-value="0" />
             </template>
           </el-table-column>
           <el-table-column prop="remark" label="规则说明" />
-          <el-table-column label="操作" width="100">
+          <el-table-column v-if="canManageRisk" label="操作" width="100">
             <template #default="{ row }">
               <el-button type="primary" link :loading="savingRiskRuleId === row.id" :disabled="savingRiskRuleId !== null" @click="submitRiskRule(row)">保存</el-button>
             </template>
@@ -166,6 +169,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { useAppStore } from '@/store'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   exportFinanceDailySummary,
@@ -179,6 +183,8 @@ import {
 
 const loading = ref(false)
 const route = useRoute()
+const store = useAppStore()
+const canManageRisk = computed(() => store.hasPermission('finance:manage'))
 const allowedRanges = new Set(['today', '7days', 'month', 'total', 'custom'])
 const range = ref(allowedRanges.has(route.query.range) ? route.query.range : 'today')
 const customDates = ref([])
@@ -286,9 +292,10 @@ const handleExport = async () => {
 const handleRangeChange = () => fetchSummary().catch(() => {})
 
 const submitRiskRule = async (row) => {
-  if (savingRiskRuleId.value !== null) return
+  if (!canManageRisk.value || savingRiskRuleId.value !== null) return
   const impact = row.ruleCode === 'MEMBER_WITHDRAW_MANUAL_REVIEW_AMOUNT' ? '后续会员提现是否需要人工审核' : '后续财务风险预警'
   await ElMessageBox.confirm(`确认保存“${row.ruleName || row.ruleCode}”风险规则？变更会影响${impact}。`, '确认修改风险规则', { type: 'warning' })
+  if (!canManageRisk.value || savingRiskRuleId.value !== null) return
   savingRiskRuleId.value = row.id || row.ruleCode
   try {
     await saveRiskRule(row)

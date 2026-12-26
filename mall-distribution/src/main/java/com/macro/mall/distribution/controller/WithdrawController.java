@@ -60,12 +60,18 @@ public class WithdrawController {
             if (payout != null && "FAILED".equals(payout.getState())) {
                 return CommonResult.success(true, "审核通过，但渠道返回失败，请在提现记录中重试");
             }
-            return CommonResult.success(true, "审核通过，系统已发起渠道打款");
+            if (payout != null && "WAIT_USER_CONFIRM".equals(payout.getState())) {
+                return CommonResult.success(true, "审核通过，等待用户确认收款");
+            }
+            if (payout != null && "PROCESSING".equals(payout.getState())) {
+                return CommonResult.success(true, "审核通过，渠道打款处理中，请勿重复打款");
+            }
+            return CommonResult.success(true, "审核通过，打款结果待核对，请在提现记录中核对原流水");
         } catch (RuntimeException error) {
             // 审核已经落库，返回准确结果，避免操作人误以为审核失败后重复点击。
             log.error("提现审核通过后自动发起打款失败: withdrawId={}, error={}",
                     auditDTO.getId(), error.getClass().getSimpleName());
-            return CommonResult.success(true, "审核已通过，渠道发起异常，请在提现记录中重试");
+            return CommonResult.success(true, "审核已通过，渠道发起异常，请在提现记录中先核对原流水");
         }
     }
 

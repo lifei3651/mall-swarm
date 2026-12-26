@@ -4,7 +4,7 @@
       <button type="button" aria-label="返回" @click="$router.back()">‹</button>
       <div><h1>限时秒杀</h1><p>到点开抢 · 每人限购 · 库存抢完即止</p></div>
     </header>
-    <p v-if="error" class="state error" role="alert">{{ error }}</p>
+    <p v-if="error" class="state error" role="alert">{{ error }} <button type="button" class="ui-button--secondary" @click="load">重试</button></p>
     <p v-else-if="loading" class="state">活动加载中…</p>
     <section v-else-if="activities.length" class="special-grid">
       <article v-for="row in activities" :key="row.activity.id" class="special-card">
@@ -19,7 +19,7 @@
             <option v-for="n in quantityOptions(row)" :key="n" :value="n">{{ n }} 件</option>
           </select>
           <button type="button" :disabled="row.activityState !== 'ACTIVE'" @click="buy(row)">
-            {{ row.activityState === 'UPCOMING' ? countdown(row.activity.startTime) : row.activityState === 'SOLD_OUT' ? '已抢完' : row.activityState === 'ACTIVE' ? '立即抢购' : '已结束' }}
+            {{ row.activityState === 'UPCOMING' ? countdown(row.refreshAt) : row.activityState === 'SOLD_OUT' ? '已抢完' : row.activityState === 'ACTIVE' ? '立即抢购' : '已结束' }}
           </button>
         </div>
       </article>
@@ -42,16 +42,18 @@ const quantities = reactive({})
 const loading = ref(true)
 const error = ref('')
 const clock = ref(Date.now())
-let timer
+let timer, refreshTimer, disposed = false
 const quantityOptions = (row) => Array.from({ length: Math.max(1, Math.min(row.activity.perUserLimit, row.activity.availableStock)) }, (_, i) => i + 1)
 const stateLabel = (row) => ({ UPCOMING: '即将开始', ACTIVE: '正在抢购', SOLD_OUT: '已抢完', ENDED: '已结束' }[row.activityState] || '暂不可用')
 const countdown = (time) => {
-  const seconds = Math.max(0, Math.ceil((new Date(time).getTime() - clock.value) / 1000))
+  if (!Number.isFinite(time)) return '即将开始'
+  const seconds = Math.max(0, Math.ceil((time - clock.value) / 1000))
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')} 后开抢`
 }
 const buy = (row) => {
+  if (loading.value || row.activityState !== 'ACTIVE') return
   const product = row.product || {}
   const sku = row.sku
   beginDirectCheckout({
@@ -61,15 +63,42 @@ const buy = (row) => {
   }, quantities[row.activity.id] || 1)
   router.push('/checkout')
 }
-onMounted(async () => {
-  timer = window.setInterval(() => { clock.value = Date.now() }, 1000)
+function refreshAt(row) {
+  if (!['UPCOMING', 'ACTIVE', 'SOLD_OUT'].includes(row.activityState)) return Infinity
+  const time = row.activityState === 'UPCOMING' ? row.activity.startTime : row.activity.endTime
+  const remaining = row.nextChangeInMillis == null
+    ? Date.parse(String(time || '').replace(' ', 'T')) - Date.now()
+    : Number(row.nextChangeInMillis)
+  if (!Number.isFinite(remaining)) return Infinity
+  return Date.now() + (remaining < 0 ? 5000 : remaining)
+}
+async function load() {
+  window.clearTimeout(refreshTimer)
+  loading.value = true
+  error.value = ''
   try {
     const res = await listFlashSales()
-    activities.value = res.data || []
-    activities.value.forEach((row) => { quantities[row.activity.id] = 1 })
+    if (disposed) return
+    clock.value = Date.now()
+    activities.value = (res.data || []).map(row => ({ ...row, refreshAt: refreshAt(row) }))
+    let next = Infinity
+    for (const row of activities.value) {
+      const id = row.activity.id
+      quantities[id] = Math.min(quantities[id] || 1, quantityOptions(row).length)
+      next = Math.min(next, row.refreshAt)
+    }
+    if (Number.isFinite(next)) refreshTimer = window.setTimeout(load, Math.min(2147483647, next - Date.now() + 50))
   } catch (e) { error.value = e.message || '活动加载失败' } finally { loading.value = false }
+}
+onMounted(() => {
+  timer = window.setInterval(() => { clock.value = Date.now() }, 1000)
+  load()
 })
-onBeforeUnmount(() => window.clearInterval(timer))
+onBeforeUnmount(() => {
+  disposed = true
+  window.clearInterval(timer)
+  window.clearTimeout(refreshTimer)
+})
 </script>
 
 <style scoped>

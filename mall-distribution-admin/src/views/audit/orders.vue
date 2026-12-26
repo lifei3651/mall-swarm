@@ -13,7 +13,7 @@
           <el-button @click="resetSearch">重置</el-button>
         </el-form-item>
       </el-form>
-      <div class="search-tip">默认展示最近记录；输入会员信息后，可同时筛选该会员的订单和获奖记录。</div>
+      <div class="search-tip">仅展示无售后记录的有效已支付订单。申请撤回或被拒也会排除该订单。含退款的净额请查「财务总览」，单笔售后请在「订单管理」按订单号查询。</div>
     </div>
 
     <el-alert v-if="searchFeedback" :title="searchFeedback" type="warning" :closable="false" show-icon class="search-feedback" />

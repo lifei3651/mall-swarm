@@ -27,6 +27,10 @@ public interface DmsImportDetailDao {
      */
     List<DmsImportDetail> selectByBatchIdAndStatus(@Param("batchId") Long batchId, @Param("status") Integer status);
 
+    List<DmsImportDetail> findHistoricalOrders(@Param("orderNo") String orderNo, @Param("scope") String scope, @Param("tenantId") Long tenantId);
+
+    int countSkipped(@Param("batchId") Long batchId);
+
     /** 分批查询尚未加密的历史原始导入数据。 */
     List<DmsImportDetail> selectSensitivePlaintextCandidates(@Param("limit") int limit);
 

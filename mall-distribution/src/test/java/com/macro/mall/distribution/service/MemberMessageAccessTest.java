@@ -1,5 +1,6 @@
 package com.macro.mall.distribution.service;
 
+import com.github.pagehelper.PageHelper;
 import com.macro.mall.common.exception.ApiException;
 import com.macro.mall.common.tenant.TenantContext;
 import com.macro.mall.distribution.dao.*;
@@ -30,7 +31,11 @@ class MemberMessageAccessTest {
         service = new MemberMessageServiceImpl(writer,messageDao,templateDao,channelDao,deliveryDao,operationLogService);
         member = new DmsShopMember(); member.setId(8L); member.setUserId(80L);
     }
-    @AfterEach void clearTenant() { TenantContext.clear(); }
+    @AfterEach void clearContext() {
+        // Mockito DAO 不经过 MyBatis 拦截器，须清除当前测试线程残留的分页参数。
+        PageHelper.clearPage();
+        TenantContext.clear();
+    }
     @Test void listExposureNeverMarksRead() {
         when(messageDao.selectPage(1L,8L,null)).thenReturn(List.of()); service.list(member,null,1,20);
         verify(messageDao,never()).markRead(anyLong(),anyLong(),anyLong());

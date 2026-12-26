@@ -31,6 +31,8 @@ public class ImportResultVO implements Serializable {
     /** 成功数 */
     private Integer successCount;
 
+    private Integer skippedCount;
+
     /** 失败数 */
     private Integer failCount;
 

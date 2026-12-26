@@ -38,10 +38,26 @@
         ORDER BY row_num ASC
     </select>
 
+    <!-- 已确认的商城实单不属于历史导入。旧批次未保存目标 ID，来源不明时必须人工核对。 -->
+    <select id="findHistoricalOrders" resultMap="BaseResultMap">
+        SELECT p.id, d.target_id, d.raw_data
+        FROM dms_order_performance_detail p
+        LEFT JOIN dms_import_detail d ON d.target_id = p.order_id AND d.status = 1
+        LEFT JOIN dms_import_batch b ON b.id = d.batch_id AND b.import_type = 2
+        WHERE p.order_no = #{orderNo} AND p.relation_level = 0 AND p.performance_type = 1
+          AND (b.remark IS NULL OR b.remark NOT LIKE 'history:tenant:%' OR b.remark = #{scope})
+          AND NOT EXISTS (SELECT 1 FROM dms_shop_order o WHERE o.id = p.order_id AND o.order_no = p.order_no AND COALESCE(o.tenant_id, 1) = #{tenantId})
+        LIMIT 2
+    </select>
+
+    <select id="countSkipped" resultType="int">
+        SELECT COUNT(*) FROM dms_import_detail WHERE batch_id = #{batchId} AND status = 3
+    </select>
+
     <insert id="insert" parameterType="com.macro.mall.distribution.entity.DmsImportDetail" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO dms_import_detail (batch_id, batch_no, row_num, raw_data, status)
+        INSERT INTO dms_import_detail (batch_id, batch_no, row_num, raw_data, status, error_msg, target_id)
         VALUES (#{batchId}, #{batchNo}, #{rowNum},
-                #{rawData,typeHandler=com.macro.mall.distribution.security.EncryptedStringTypeHandler}, #{status})
+                #{rawData,typeHandler=com.macro.mall.distribution.security.EncryptedStringTypeHandler}, #{status}, #{errorMsg}, #{targetId})
     </insert>
 
     <insert id="insertBatch" parameterType="java.util.List">

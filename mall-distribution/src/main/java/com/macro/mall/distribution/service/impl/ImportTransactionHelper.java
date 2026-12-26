@@ -1,5 +1,10 @@
 package com.macro.mall.distribution.service.impl;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.macro.mall.common.tenant.TenantContext;
+import com.macro.mall.distribution.dao.DmsImportDetailDao;
+import com.macro.mall.distribution.dao.DmsTenantDao;
+import com.macro.mall.distribution.entity.DmsImportDetail;
 import cn.hutool.core.util.IdUtil;
 import com.macro.mall.distribution.dao.DmsAgentDao;
 import com.macro.mall.distribution.dto.AgentRegisterDTO;
@@ -17,8 +22,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
-
 /**
  * 导入事务辅助类（独立 Bean，避免自调用导致 REQUIRES_NEW 不生效）
  */
@@ -27,6 +30,9 @@ import java.time.LocalDateTime;
 @RequiredArgsConstructor
 public class ImportTransactionHelper {
 
+    private final DmsTenantDao tenantDao;
+    private final DmsImportDetailDao detailDao;
+    private final ObjectMapper objectMapper;
     private final AgentService agentService;
     private final DmsAgentDao agentDao;
     private final PerformanceService performanceService;
@@ -62,19 +68,57 @@ public class ImportTransactionHelper {
         return agent;
     }
 
+    private static final String HISTORY_SCOPE = "history:tenant:";
+    private static final String MEMBER_SCOPE = "member:tenant:";
+
+    static String historyScope() {
+        return HISTORY_SCOPE + TenantContext.getTenantId();
+    }
+
+    static String memberScope() {
+        return MEMBER_SCOPE + TenantContext.getTenantId();
+    }
+
+    static boolean canReadBatch(String remark) {
+        if (remark != null && remark.startsWith(HISTORY_SCOPE)) return historyScope().equals(remark);
+        if (remark != null && remark.startsWith(MEMBER_SCOPE)) return memberScope().equals(remark);
+        // 旧单库批次未记录租户，只允许原默认商城查看，不改写历史记录。
+        return Long.valueOf(1L).equals(TenantContext.getTenantId());
+    }
+
     /** 处理单条历史订单导入，确保每一行独立提交并能实时更新批次进度。 */
     @Transactional(rollbackFor = Exception.class, propagation = Propagation.REQUIRES_NEW)
-    public Long processOrderImport(ImportOrderDTO orderDTO) {
+    public boolean processOrderImport(ImportOrderDTO orderDTO, DmsImportDetail detail) throws java.io.IOException {
+        // 第一条查询即锁定客户行，再读取最新已提交业绩。即使外层任务锁过期也不能重复记账。
+        if (tenantDao.selectByIdForUpdate(TenantContext.getTenantId()) == null) {
+            throw new IllegalArgumentException("当前商城不存在，无法导入");
+        }
+        var records = detailDao.findHistoricalOrders(orderDTO.getOrderNo(), historyScope(), TenantContext.getTenantId());
+        if (!records.isEmpty()) {
+            if (records.size() != 1 || records.get(0).getTargetId() == null || records.get(0).getRawData() == null) {
+                throw new IllegalArgumentException("历史单号已有业绩，来源不明或存在多笔，请先核对旧账");
+            }
+            ImportOrderDTO previous = objectMapper.readValue(records.get(0).getRawData(), ImportOrderDTO.class);
+            if (!previous.equals(orderDTO)) {
+                throw new IllegalArgumentException("同一历史单号的内容冲突，请核对原始记录，未覆盖原业绩");
+            }
+            detail.setStatus(3);
+            detail.setTargetId(records.get(0).getTargetId());
+            detailDao.insert(detail);
+            return false;
+        }
         DmsAgent ownerAgent = agentDao.selectById(performanceService.resolveAgentId(orderDTO.getOwnerAgentCode()));
         if (ownerAgent == null || ownerAgent.getUserId() == null) {
             throw new IllegalArgumentException("订单归属登录账号不存在: " + orderDTO.getOwnerAgentCode());
         }
         Long orderId = IdUtil.getSnowflakeNextId();
-        LocalDateTime orderTime = orderDTO.getOrderTime() != null ? orderDTO.getOrderTime() : LocalDateTime.now();
         performanceService.recordOrderPerformance(orderId, orderDTO.getOrderNo(), orderDTO.getOrderAmount(),
-                orderDTO.getQuantity(), ownerAgent.getUserId(), orderTime);
+                orderDTO.getQuantity(), ownerAgent.getUserId(), orderDTO.getOrderTime());
         commissionService.calculateAndRecordCommission(orderId, orderDTO.getOrderNo(), orderDTO.getOrderAmount(),
                 ownerAgent.getUserId(), ownerAgent.getAgentName());
-        return orderId;
+        detail.setStatus(1);
+        detail.setTargetId(orderId);
+        detailDao.insert(detail);
+        return true;
     }
 }

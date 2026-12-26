@@ -1,15 +1,29 @@
 import request from '@/utils/request'
 
-export function migrateExternalTeam(file, anchorAgentId, onUploadProgress) {
+function teamUpload(file, anchorAgentId) {
   const formData = new FormData()
   formData.append('file', file)
   if (anchorAgentId) formData.append('anchorAgentId', anchorAgentId)
-  return request({
-    url: '/distribution/import/external-team/file',
-    method: 'post',
+  return {
     data: formData,
     headers: { 'Content-Type': 'multipart/form-data' },
     timeout: 10 * 60 * 1000,
+  }
+}
+
+export function previewExternalTeam(file, anchorAgentId) {
+  return request({
+    url: '/distribution/import/external-team/preview',
+    method: 'post',
+    ...teamUpload(file, anchorAgentId),
+  })
+}
+
+export function migrateExternalTeam(file, anchorAgentId, onUploadProgress) {
+  return request({
+    url: '/distribution/import/external-team/file',
+    method: 'post',
+    ...teamUpload(file, anchorAgentId),
     onUploadProgress,
   })
 }

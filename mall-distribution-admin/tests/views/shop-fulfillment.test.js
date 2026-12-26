@@ -7,7 +7,9 @@ import * as api from '@/api/shop'
 import { getOrderFinance } from '@/api/audit'
 import Orders from '@/views/shop/orders.vue'
 
-vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }))
+const route = reactive({ query: {}, hash: '' })
+const replace = vi.fn(({ query }) => { route.query = query })
+vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ replace }) }))
 vi.mock('@/store', () => ({ useAppStore: vi.fn() }))
 vi.mock('@/api/audit', () => ({ getOrderFinance: vi.fn() }))
 vi.mock('@/api/shop', () => ({
@@ -28,6 +30,7 @@ const options = bizId => ({ data: { configured: true, accounts: [
 
 let wrapper, page, store
 beforeEach(async () => {
+  route.query = {}
   vi.clearAllMocks()
   store = reactive({
     userInfo: { id: 7, merchantId: 1 }, authHydrated: true,
@@ -235,4 +238,30 @@ it('人工退款按商品行取整，选择所有剩余商品时补齐尾差', (
   expect(page.manualRefundEstimate).toBe(1.02)
   page.manualRefundForm.items = { 1: 1, 2: 1, 3: 1, 4: 1 }
   expect(page.manualRefundEstimate).toBe(2.02)
+})
+
+it('手动切换售后与全部同步地址，保留其它查询条件，每次只查一次', async () => {
+  route.query = { from: 'todo' }
+  api.listShopOrders.mockClear()
+  await page.changeOrderState('AFTER_SALE')
+  expect(route.query).toEqual({ from: 'todo', orderState: 'AFTER_SALE' })
+  expect(api.listShopOrders).toHaveBeenCalledTimes(1)
+  await page.changeOrderState('')
+  expect(route.query).toEqual({ from: 'todo' })
+  expect(api.listShopOrders).toHaveBeenCalledTimes(2)
+  route.query = { orderState: 'PENDING_SHIPMENT' }
+  expect(page.query.orderState).toBe('PENDING_SHIPMENT')
+  expect(api.listShopOrders).toHaveBeenCalledTimes(3)
+  expect(replace).toHaveBeenCalledTimes(2)
+})
+
+it('发货摘要只取可确定的待发商品，不把已退款首商品写入摘要', () => {
+  page.currentOrder = {
+    order: { id: 8, status: 1 },
+    items: [{ id: 11, quantity: 1 }, { id: 12, quantity: 2 }],
+    afterSales: [{ applyType: 4, status: 1, refundQuantity: 1, items: [{ orderItemId: 11, refundQuantity: 1 }] }],
+  }
+  expect(page.shippingLines.map(line => line.item.id)).toEqual([12])
+  page.currentOrder.shipments = [{ shipmentQuantity: 1 }]
+  expect(page.shippingLines).toEqual([])
 })

@@ -31,6 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -59,13 +60,19 @@ public class FlashSaleServiceImpl implements FlashSaleService {
         if (businessModeService.config(tenantId, null).getFlashSaleEnabled() != 1) return List.of();
         boolean multiMerchantEnabled = businessModeService.isMultiMerchantEnabled(tenantId);
         return activityDao.selectFrontList(tenantId).stream()
-                .filter(item -> multiMerchantEnabled || isPlatformProduct(item.getProductId()))
-                .map(item -> toVo(item, true)).toList();
+                .map(this::toVo)
+                .filter(vo -> vo.getConfigurationError() == null)
+                .filter(vo -> multiMerchantEnabled || vo.getProduct().getMerchantId() == null)
+                .map(vo -> {
+                    product(vo.getProduct(), false);
+                    sku(vo.getSku(), false);
+                    return vo;
+                }).toList();
     }
 
     @Override
     public List<FlashSaleActivityVO> listAdmin(Integer status) {
-        return activityDao.selectList(TenantContext.getTenantId(), status).stream().map(item -> toVo(item, false)).toList();
+        return activityDao.selectList(TenantContext.getTenantId(), status).stream().map(this::toVo).toList();
     }
 
     @Override
@@ -77,21 +84,10 @@ public class FlashSaleServiceImpl implements FlashSaleService {
             Asserts.fail("秒杀结束时间必须晚于开始时间");
         }
         DmsShopProduct product = productDao.selectById(dto.getProductId());
-        if (product == null || !tenantId.equals(product.getTenantId()) || !Integer.valueOf(1).equals(product.getStatus())) {
-            Asserts.fail("秒杀商品不存在或已下架");
-        }
-        requireMerchantProductSaleEnabled(product);
-        DmsShopSku sku = null;
-        int physicalStock = product.getStock() == null ? 0 : product.getStock();
-        BigDecimal regularPrice = product.getSalePrice();
-        if (dto.getSkuId() != null) {
-            sku = skuDao.selectById(dto.getSkuId());
-            if (sku == null || !product.getId().equals(sku.getProductId()) || !Integer.valueOf(1).equals(sku.getStatus())) {
-                Asserts.fail("秒杀SKU不存在或已停用");
-            }
-            physicalStock = sku.getStock() == null ? 0 : sku.getStock();
-            regularPrice = sku.getSalePrice();
-        }
+        DmsShopSku sku = requireOffer(tenantId, product, dto.getSkuId());
+        Integer stock = sku == null ? product.getStock() : sku.getStock();
+        int physicalStock = stock == null ? 0 : stock;
+        BigDecimal regularPrice = sku == null ? product.getSalePrice() : sku.getSalePrice();
         if (dto.getTotalStock() > physicalStock) Asserts.fail("秒杀库存不能超过当前可售库存");
         if (dto.getFlashPrice().compareTo(regularPrice) > 0) Asserts.fail("秒杀价不能高于普通售价");
         BigDecimal flashPv = dto.getFlashPv() == null ? BigDecimal.ZERO : dto.getFlashPv();
@@ -130,7 +126,7 @@ public class FlashSaleServiceImpl implements FlashSaleService {
         if (status == 1) requireFlashSaleEnabledForWrite(tenantId);
         DmsFlashSaleActivity activity = activityDao.selectById(id);
         if (activity == null || !tenantId.equals(activity.getTenantId())) Asserts.fail("秒杀活动不存在");
-        if (status == 1) requireMerchantProductSaleEnabled(productDao.selectById(activity.getProductId()));
+        if (status == 1) requireOffer(tenantId, productDao.selectById(activity.getProductId()), activity.getSkuId());
         boolean updated = activityDao.updateStatus(id, status) > 0;
         if (updated) stockGate.reset(activity);
         return updated;
@@ -143,16 +139,28 @@ public class FlashSaleServiceImpl implements FlashSaleService {
         }
     }
 
-    private boolean isPlatformProduct(Long productId) {
-        DmsShopProduct product = productDao.selectById(productId);
-        return product != null && product.getMerchantId() == null;
-    }
-
-    private void requireMerchantProductSaleEnabled(DmsShopProduct product) {
-        if (product == null) Asserts.fail("秒杀商品不存在");
-        if (product.getMerchantId() != null && !businessModeService.isMultiMerchantEnabled(product.getTenantId())) {
+    private DmsShopSku requireOffer(Long tenantId, DmsShopProduct product, Long skuId) {
+        if (product != null && product.getMerchantId() != null && !businessModeService.isMultiMerchantEnabled(tenantId)) {
             Asserts.fail("当前商城仅支持平台自营，商户秒杀活动不能开启");
         }
+        DmsShopSku sku = skuId == null ? null : skuDao.selectById(skuId);
+        String error = configurationError(tenantId, product, skuId, sku);
+        if (error != null) Asserts.fail(error);
+        return sku;
+    }
+
+    // 与结算的规格规则一致。商品可能在活动发布后新增规格或停用原规格。
+    private String configurationError(Long tenantId, DmsShopProduct product, Long skuId, DmsShopSku sku) {
+        if (product == null || !tenantId.equals(product.getTenantId()) || !Integer.valueOf(1).equals(product.getStatus())) {
+            return "秒杀商品不存在或已下架";
+        }
+        if (skuId == null) {
+            return skuDao.selectByProductId(product.getId(), 1).isEmpty() ? null : "请选择在售商品规格";
+        }
+        if (sku == null || !product.getId().equals(sku.getProductId()) || !Integer.valueOf(1).equals(sku.getStatus())) {
+            return "商品规格不匹配或已停用，请重新选择在售规格";
+        }
+        return null;
     }
 
     @Override
@@ -172,7 +180,7 @@ public class FlashSaleServiceImpl implements FlashSaleService {
         // 活动必须在租户锁之后读取，不能沿用停用/修改前的旧快照。
         DmsFlashSaleActivity activity = activityDao.selectById(activityId);
         if (activity == null || !tenantId.equals(activity.getTenantId())) Asserts.fail("秒杀活动不存在");
-        requireMerchantProductSaleEnabled(productDao.selectById(activity.getProductId()));
+        requireOffer(tenantId, productDao.selectById(activity.getProductId()), activity.getSkuId());
         LocalDateTime now = LocalDateTime.now();
         if (!Integer.valueOf(1).equals(activity.getStatus()) || now.isBefore(activity.getStartTime())) Asserts.fail("秒杀尚未开始");
         if (!now.isBefore(activity.getEndTime())) Asserts.fail("秒杀已结束");
@@ -225,14 +233,17 @@ public class FlashSaleServiceImpl implements FlashSaleService {
         }
     }
 
-    private FlashSaleActivityVO toVo(DmsFlashSaleActivity activity, boolean publicView) {
+    private FlashSaleActivityVO toVo(DmsFlashSaleActivity activity) {
         FlashSaleActivityVO vo = new FlashSaleActivityVO();
         vo.setActivity(activity);
         vo.setProduct(productDao.selectById(activity.getProductId()));
         vo.setSku(activity.getSkuId() == null ? null : skuDao.selectById(activity.getSkuId()));
-        if (publicView) {
-            product(vo.getProduct(), false);
-            sku(vo.getSku(), false);
+        vo.setConfigurationError(configurationError(activity.getTenantId(), vo.getProduct(), activity.getSkuId(), vo.getSku()));
+        if (vo.getConfigurationError() != null) {
+            if (vo.getProduct() != null && !activity.getTenantId().equals(vo.getProduct().getTenantId())) vo.setProduct(null);
+            if (vo.getSku() != null && (vo.getProduct() == null || !activity.getProductId().equals(vo.getSku().getProductId()))) vo.setSku(null);
+            vo.setActivityState("INVALID");
+            return vo;
         }
         LocalDateTime now = LocalDateTime.now();
         if (!Integer.valueOf(1).equals(activity.getStatus())) vo.setActivityState("DISABLED");
@@ -240,6 +251,10 @@ public class FlashSaleServiceImpl implements FlashSaleService {
         else if (activity.getAvailableStock() == null || activity.getAvailableStock() <= 0) vo.setActivityState("SOLD_OUT");
         else if (now.isBefore(activity.getStartTime())) vo.setActivityState("UPCOMING");
         else vo.setActivityState("ACTIVE");
+        if (now.isBefore(activity.getEndTime()) && Integer.valueOf(1).equals(activity.getStatus())) {
+            LocalDateTime boundary = "UPCOMING".equals(vo.getActivityState()) ? activity.getStartTime() : activity.getEndTime();
+            vo.setNextChangeInMillis(Duration.between(now, boundary).toMillis());
+        }
         return vo;
     }
 }

@@ -19,6 +19,7 @@
         <el-descriptions-item label="成功数">
           <span style="color: #67c23a">{{ result.successCount }}</span>
         </el-descriptions-item>
+        <el-descriptions-item v-if="result.importType === 2" label="重复跳过">{{ result.skippedCount || 0 }}</el-descriptions-item>
         <el-descriptions-item label="失败数">
           <span style="color: #f56c6c">{{ result.failCount }}</span>
         </el-descriptions-item>
@@ -43,7 +44,6 @@
         <el-table :data="errorDetails" style="width: 100%">
           <el-table-column prop="rowNum" label="行号" width="100" />
           <el-table-column prop="errorMsg" label="错误信息" />
-          <el-table-column prop="rawData" label="原始数据" />
         </el-table>
       </div>
 
@@ -80,7 +80,7 @@ let pollTimer = null
 const progressPercentage = computed(() => {
   if (result.value.progressPercent !== undefined) return result.value.progressPercent
   if (!result.value.totalCount) return 0
-  return Math.round((((result.value.successCount || 0) + (result.value.failCount || 0)) / result.value.totalCount) * 100)
+  return Math.round((((result.value.successCount || 0) + (result.value.failCount || 0) + (result.value.skippedCount || 0)) / result.value.totalCount) * 100)
 })
 
 // 进度状态
@@ -92,6 +92,7 @@ const progressStatus = computed(() => {
 
 // 获取状态类型
 const getStatusType = (status) => {
+  if (status === 2 && result.value.failCount) return 'warning'
   const map = { 0: 'info', 1: 'warning', 2: 'success', 3: 'danger' }
   return map[status] || 'info'
 }
@@ -116,7 +117,6 @@ const loadResult = async () => {
     return {
       rowNum: matched ? Number(matched[1]) : '-',
       errorMsg: matched ? matched[2] : msg,
-      rawData: '',
     }
   })
   if (![0, 1].includes(result.value.status) && pollTimer) {

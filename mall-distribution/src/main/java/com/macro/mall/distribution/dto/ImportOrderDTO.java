@@ -19,6 +19,13 @@ public class ImportOrderDTO implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @lombok.EqualsAndHashCode.Exclude
+    private Integer fileRow;
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @lombok.EqualsAndHashCode.Exclude
+    private String parseError;
+
     /** 订单编号 */
     @NotBlank(message = "订单编号不能为空")
     @Size(max = 64, message = "订单编号不能超过64个字符")
@@ -28,9 +35,11 @@ public class ImportOrderDTO implements Serializable {
     @NotNull(message = "订单金额不能为空")
     @DecimalMin(value = "0.01", message = "订单金额必须大于0")
     @DecimalMax(value = "9999999999.99", message = "订单金额超出系统支持范围")
+    @jakarta.validation.constraints.Digits(integer = 10, fraction = 2, message = "订单金额最多保留两位小数")
     private BigDecimal orderAmount;
 
     /** 下单时间 */
+    @NotNull(message = "下单时间不能为空")
     private LocalDateTime orderTime;
 
     /** 订单归属登录账号；兼容历史推广编号。 */

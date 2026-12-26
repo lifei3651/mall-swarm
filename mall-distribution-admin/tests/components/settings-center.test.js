@@ -18,6 +18,19 @@ const open = async (path) => {
 beforeEach(() => { state.config.mockReset(); state.config.mockResolvedValue({data:{invitationEnabled:1}}); state.userInfo = {}; state.permissions = ['*']; globalThis.ResizeObserver = class { observe(){} unobserve(){} disconnect(){} } })
 describe('设置中心实际页面', () => {
 
+  it('直接进入设置中心展示有权分组，商户及未授权项不进入概览', async () => {
+    const full = await open('/settings')
+    expect(full.find('h1').text()).toBe('设置中心')
+    expect(full.findAll('.setting-list article')).toHaveLength(6)
+    expect(full.text()).toContain('邀请：已开启')
+    full.unmount()
+    state.permissions = ['config:shop']
+    const limited = await open('/settings')
+    expect(limited.findAll('.setting-list article')).toHaveLength(2)
+    expect(limited.text()).not.toContain('余额与提现')
+    limited.unmount()
+  })
+
   it('六分类只显示一个分类主标题，保留说明和配置入口', async () => {
     const w = await open('/settings?group=base')
     const groups = [['base','商城基础'],['appearance','品牌与页面'],['team','业务模式与奖金'],['finance','余额与提现'],['security','账号与权限'],['integration','第三方服务']]

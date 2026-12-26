@@ -5,19 +5,22 @@
         <h2>{{ isMerchantUser ? '商户货款工作台' : '商户货款' }}</h2>
         <p>{{ isMerchantUser ? '查看本商户待结算、可提现、保证金和提现进度。' : '管理结算周期、售后冲回、保证金、发票和人工打款。' }}</p>
       </div>
-      <div class="heading-actions"><el-button :disabled="loading || !currentExportRows.length" @click="exportCurrentFinanceTable">导出当前台账</el-button><el-button v-if="canApply" type="primary" @click="openApply">{{ isMerchantUser ? '申请提现' : '代商户申请提现' }}</el-button></div>
+      <div class="heading-actions"><el-button :disabled="loading || !currentExportRows.length" @click="exportCurrentFinanceTable">导出当前台账</el-button><el-button v-if="canApply" :disabled="!accounts.length || loading" type="primary" @click="openApply">{{ isMerchantUser ? '申请提现' : '代商户申请提现' }}</el-button></div>
     </div>
 
     <el-alert v-if="!isMerchantUser" title="保证金与提现冻结分开记账。系统不自动计算税费；需要少打款时使用负数调整金额并填写原因。" type="warning" :closable="false" show-icon />
     <el-alert v-else title="订单先经过确认收货、售后窗口和商品结算等待期，之后才进入可提现余额；保证金不能直接提现。" type="info" :closable="false" show-icon />
 
+    <el-alert v-if="loadError" :title="loadError" type="warning" :closable="false" show-icon>
+      <el-button link type="primary" @click="loadCurrent">重新读取</el-button>
+    </el-alert>
     <div v-if="isMerchantUser" class="merchant-summary">
       <div class="summary-card"><span>待发货</span><strong>{{ orderSummary.pendingShipment }}</strong><small>笔订单</small></div>
       <div class="summary-card"><span>售后处理中</span><strong>{{ orderSummary.afterSale }}</strong><small>笔售后</small></div>
-      <div class="summary-card"><span>待结算</span><strong>¥{{ money(ownAccount.pendingAmount) }}</strong><small>售后期及结算期内</small></div>
-      <div class="summary-card"><span>可提现</span><strong class="available">¥{{ money(ownAccount.availableAmount) }}</strong><small>可发起提现申请</small></div>
-      <div class="summary-card"><span>提现中</span><strong>¥{{ money(ownAccount.frozenAmount) }}</strong><small>财务处理中</small></div>
-      <div class="summary-card"><span>保证金</span><strong :class="{ debt: Number(ownAccount.depositShortfallAmount || 0) > 0 }">¥{{ money(ownAccount.depositFrozenAmount) }}</strong><small>{{ Number(ownAccount.depositShortfallAmount || 0) > 0 ? `尚缺 ¥${money(ownAccount.depositShortfallAmount)}` : '状态正常' }}</small></div>
+      <div class="summary-card"><span>待结算</span><strong>{{ accountAmount(ownAccount.pendingAmount) }}</strong><small>售后期及结算期内</small></div>
+      <div class="summary-card"><span>可提现</span><strong class="available">{{ accountAmount(ownAccount.availableAmount) }}</strong><small>可发起提现申请</small></div>
+      <div class="summary-card"><span>提现中</span><strong>{{ accountAmount(ownAccount.frozenAmount) }}</strong><small>财务处理中</small></div>
+      <div class="summary-card"><span>保证金</span><strong :class="{ debt: Number(ownAccount.depositShortfallAmount || 0) > 0 }">{{ accountAmount(ownAccount.depositFrozenAmount) }}</strong><small>{{ ownAccount.depositShortfallAmount == null ? '缺口待核对' : Number(ownAccount.depositShortfallAmount) > 0 ? `尚缺 ¥${money(ownAccount.depositShortfallAmount)}` : '状态正常' }}</small></div>
     </div>
 
     <el-tabs v-model="tab" @tab-change="loadCurrent">
@@ -76,6 +79,7 @@
 
       <el-tab-pane label="保证金流水" name="deposits">
         <el-table :data="depositFlows" v-loading="loading" stripe>
+          <el-table-column prop="operationNo" label="操作号" min-width="210" show-overflow-tooltip />
           <el-table-column prop="merchantName" label="商户" min-width="160" />
           <el-table-column label="操作" width="100"><template #default="{ row }"><el-tag :type="depositOperation(row.operationType).type">{{ depositOperation(row.operationType).label }}</el-tag></template></el-table-column>
           <el-table-column label="金额"><template #default="{ row }">¥{{ money(row.amount) }}</template></el-table-column>
@@ -108,10 +112,13 @@
       <template #footer><el-button @click="applyVisible=false">取消</el-button><el-button type="primary" :loading="saving" @click="submitApply">提交</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="depositVisible" :title="depositDialogTitle" width="540px">
+    <el-dialog v-model="depositVisible" :close-on-click-modal="false" :show-close="!saving" :close-on-press-escape="!saving" :title="depositDialogTitle" width="540px">
       <el-alert :title="depositDialogTip" type="warning" :closable="false" show-icon />
-      <el-form label-width="105px" class="dialog-form"><el-form-item label="商户"><strong>{{ currentAccount?.merchantName }}</strong></el-form-item><el-form-item label="调整金额" required><el-input-number v-model="depositForm.amount" :min="0.01" :precision="2" style="width:100%" /></el-form-item><el-form-item label="调整原因" required><el-input v-model="depositForm.reason" type="textarea" maxlength="256" show-word-limit placeholder="例如：高风险品类履约保证金" /></el-form-item></el-form>
-      <template #footer><el-button @click="depositVisible=false">取消</el-button><el-button type="primary" :loading="saving" @click="submitDeposit">确认{{ depositOperation(depositForm.operationType).label }}</el-button></template>
+      <el-alert v-if="depositPending" type="warning" :closable="false" :title="'结果未确认，请核对保证金流水。原操作号 ' + depositForm.operationNo" />
+      <el-alert v-if="depositRestored" type="info" :closable="false" title="先核对原流水。若尚未记账，请重新填写原金额和原原因后再用原号重试。" />
+      <el-form :disabled="saving || (depositPending && !depositRestored)" label-width="105px" class="dialog-form"><el-form-item label="商户"><strong>{{ currentAccount?.merchantName }}</strong></el-form-item><el-form-item label="调整金额" required><el-input-number v-model="depositForm.amount" :min="0.01" :precision="2" style="width:100%" /></el-form-item><el-form-item label="调整原因" required><el-input v-model="depositForm.reason" type="textarea" maxlength="256" show-word-limit placeholder="例如：高风险品类履约保证金" /></el-form-item></el-form>
+      <template #footer><el-button :disabled="saving" @click="depositVisible=false">{{ depositPending ? '稍后核对' : '取消' }}</el-button>
+        <el-button type="primary" :loading="saving" @click="submitDeposit">{{ depositPending ? (depositForm.reason && depositForm.amount ? '核对并用原号重试' : '核对原流水') : '确认' + depositOperation(depositForm.operationType).label }}</el-button></template>
     </el-dialog>
 
     <el-dialog v-model="reviewVisible" title="登记发票与打款调整" width="600px"><el-form label-width="120px"><el-form-item label="应开票金额"><el-input-number v-model="reviewForm.invoiceRequiredAmount" :min="0" :precision="2" style="width:100%" /></el-form-item><el-form-item label="已收票金额"><el-input-number v-model="reviewForm.invoiceReceivedAmount" :min="0" :precision="2" style="width:100%" /></el-form-item><el-form-item label="发票状态"><el-select v-model="reviewForm.invoiceStatus" style="width:100%"><el-option label="无需发票" value="NOT_REQUIRED"/><el-option label="待收发票" value="PENDING"/><el-option label="已收发票" value="RECEIVED"/></el-select></el-form-item><el-form-item label="调整金额"><el-input-number v-model="reviewForm.adjustmentAmount" :max="0" :precision="2" style="width:100%"/><div class="help">少打100元填写 -100；不自动认定为税费。</div></el-form-item><el-form-item label="调整原因"><el-input v-model="reviewForm.adjustmentReason" type="textarea" /></el-form-item></el-form><template #footer><el-button :disabled="Boolean(actionBusyKey)" @click="reviewVisible=false">取消</el-button><el-button type="primary" :loading="actionBusyKey === `review-${current?.id}`" @click="submitReview">保存审核</el-button></template></el-dialog>
@@ -125,6 +132,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute } from 'vue-router'
 import { useAppStore } from '@/store'
+import { depositScope, fingerprint, forgetDeposit, operationNo, readDeposit, rememberDeposit } from '@/utils/depositRecovery'
 import { getAdminOrderWorkSummary } from '@/api/shop'
 import { applyMerchantWithdrawal, cancelMerchantWithdrawal, completeMerchantWithdrawal, failMerchantWithdrawalPayment, freezeMerchantDeposit, freezeMerchantWithdrawal, listMerchantAccounts, listMerchantDepositFlows, listMerchantLedger, listMerchantReconciliation, listMerchantSettlements, listMerchantWithdrawalEvents, listMerchantWithdrawals, payMerchantWithdrawal, receiveMerchantDeposit, rejectMerchantWithdrawal, releaseMerchantDeposit, resumeMerchantWithdrawal, reviewMerchantWithdrawal, startMerchantWithdrawalPayment } from '@/api/merchant'
 
@@ -141,8 +149,13 @@ const merchants = ref([]); const accounts = ref([]); const settlements = ref([])
 const applyVisible = ref(false); const depositVisible = ref(false); const reviewVisible = ref(false); const payVisible = ref(false)
 const current = ref(null); const currentAccount = ref(null)
 const eventsVisible = ref(false); const withdrawalEvents = ref([])
-const orderSummary = ref({ pendingShipment: 0, afterSale: 0 })
+const orderSummary = ref({ pendingShipment: '—', afterSale: '—' })
 const ownAccount = computed(() => accounts.value[0] || {})
+const accountAmount = (value) => value == null ? '—' : '¥' + money(value)
+const loadError = ref('')
+const depositRestored = ref(false)
+const depositPending = ref(false)
+let activeScope = ''
 const currentExportRows = computed(() => ({ accounts: accounts.value, ledger: ledger.value, reconciliation: reconciliation.value, settlements: settlements.value, deposits: depositFlows.value, withdrawals: withdrawals.value }[tab.value] || []))
 const applyForm = ref({ requestNo: '', merchantId: null, requestedAmount: 0 })
 const depositForm = ref({ merchantId: null, operationType: 'FREEZE', amount: 0, reason: '' })
@@ -153,7 +166,6 @@ const money = (value) => Number(value || 0).toFixed(2)
 const formatTime = (value) => value ? String(value).replace('T', ' ').slice(0, 19) : '-'
 const settlementStatus = (status) => ({ PENDING: { label: '待结算', type: 'warning' }, AVAILABLE: { label: '可提现', type: 'success' }, REVERSED: { label: '已冲回', type: 'info' } }[status] || { label: status || '-', type: 'info' })
 const withdrawalStatus = (status) => ({ SUBMITTED: '待审核', INVOICE_PENDING: '待收发票', READY_TO_PAY: '待付款', PAYMENT_PROCESSING: '付款处理中', PAYMENT_FAILED: '付款失败', RISK_FROZEN: '风控冻结', PAID: '已打款', COMPLETED: '已完成', REJECTED: '已驳回', CANCELED: '已撤回' }[status] || status || '-')
-const operationNo = () => `MD-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`
 const withdrawalRequestNo = () => `MWR-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`
 const depositOperation = (type) => ({ FREEZE: { label: '余额转入', type: 'warning' }, RECEIVE: { label: '线下收款', type: 'primary' }, RELEASE: { label: '解冻', type: 'success' } }[type] || { label: type || '-', type: 'info' })
 const ledgerType = (type) => ({ OPENING_BALANCE: '期初余额', ORDER_PENDING: '订单进入待结算', SETTLEMENT_RELEASE: '到期释放货款', AFTER_SALE_REVERSAL: '售后冲回', WITHDRAWAL_APPLY: '申请提现', WITHDRAWAL_REJECT: '提现驳回', WITHDRAWAL_CANCEL: '提现撤回', WITHDRAWAL_PAID: '提现付款', DEPOSIT_FREEZE: '余额转保证金', DEPOSIT_RECEIVE: '线下保证金', DEPOSIT_RELEASE: '释放保证金' }[type] || type || '-')
@@ -177,7 +189,7 @@ const financeExportColumns = () => ({
   ledger: [['流水号', 'ledgerNo'], ['商户', 'merchantName'], ['业务类型', (row) => ledgerType(row.bizType)], ['摘要', 'summary'], ['待结算变动', 'pendingDelta'], ['可提现变动', 'availableDelta'], ['提现冻结变动', 'frozenDelta'], ['保证金变动', 'depositDelta'], ['欠款变动', 'debtDelta'], ['累计打款变动', 'paidDelta'], ['时间', 'createTime']],
   reconciliation: [['商户', 'merchantName'], ['对账结果', (row) => row.consistent ? '账实一致' : '存在差额'], ['最后流水', 'latestLedgerNo'], ['待结算差额', 'pendingDifference'], ['可提现差额', 'availableDifference'], ['提现冻结差额', 'frozenDifference'], ['保证金差额', 'depositDifference'], ['欠款差额', 'debtDifference'], ['累计打款差额', 'paidDifference']],
   settlements: [['商户', 'merchantName'], ['订单号', 'orderNo'], ['数量', 'quantity'], ['结算单价', 'costAmount'], ['应结货款', 'settlementAmount'], ['已冲回', 'reversedAmount'], ['结算等待天数', 'settlementDelayDays'], ['预计可结算', 'eligibleTime'], ['状态', (row) => settlementStatus(row.status).label]],
-  deposits: [['商户', 'merchantName'], ['操作', (row) => depositOperation(row.operationType).label], ['金额', 'amount'], ['操作后保证金', 'balanceAfter'], ['原因', 'reason'], ['操作人', 'operatorName'], ['时间', 'createTime']],
+  deposits: [['操作号', 'operationNo'], ['商户', 'merchantName'], ['操作', (row) => depositOperation(row.operationType).label], ['金额', 'amount'], ['操作后保证金', 'balanceAfter'], ['原因', 'reason'], ['操作人', 'operatorName'], ['时间', 'createTime']],
   withdrawals: [['申请单号', 'withdrawalNo'], ['商户', 'merchantName'], ['收款户名', 'bankAccountNameSnapshot'], ['收款账号', (row) => maskBankAccount(row.bankAccountNoSnapshot)], ['申请金额', 'requestedAmount'], ['应开票', 'invoiceRequiredAmount'], ['已收票', 'invoiceReceivedAmount'], ['调整', 'adjustmentAmount'], ['实付', 'actualPaidAmount'], ['状态', (row) => withdrawalStatus(row.status)]],
 }[tab.value] || [])
 const exportCurrentFinanceTable = () => {
@@ -200,11 +212,136 @@ const depositDialogTip = computed(() => depositForm.value.operationType === 'FRE
     ? '仅在财务已经实际收到商户线下保证金后登记，本操作不会扣减商户货款余额。'
     : `解冻时优先抵扣退款欠款，剩余金额回到可提现余额。当前保证金 ¥${money(currentAccount.value?.depositFrozenAmount)}`)
 
-const loadCurrent = async () => { loading.value = true; try { if (tab.value === 'accounts') accounts.value = (await listMerchantAccounts()).data || []; if (tab.value === 'settlements') settlements.value = (await listMerchantSettlements()).data || []; if (tab.value === 'deposits') depositFlows.value = (await listMerchantDepositFlows()).data || []; if (tab.value === 'ledger') ledger.value = (await listMerchantLedger()).data || []; if (tab.value === 'reconciliation') reconciliation.value = (await listMerchantReconciliation()).data || []; if (tab.value === 'withdrawals') withdrawals.value = (await listMerchantWithdrawals()).data || [] } finally { loading.value = false } }
+let loadVersion = 0
+const loadCurrent = async () => {
+  const version = ++loadVersion
+  const currentTab = tab.value
+  const tables = {
+    settlements: [settlements, () => listMerchantSettlements()],
+    deposits: [depositFlows, () => listMerchantDepositFlows()],
+    ledger: [ledger, () => listMerchantLedger()],
+    reconciliation: [reconciliation, () => listMerchantReconciliation()],
+    withdrawals: [withdrawals, () => listMerchantWithdrawals()],
+  }
+  const errors = []
+  const read = async (target, request, label) => {
+    target.value = []
+    try {
+      const { data } = await request()
+      if (version !== loadVersion) return
+      if (!Array.isArray(data)) throw new Error('数据格式异常')
+      if (target === accounts && isMerchantUser.value && !data.length) throw new Error('未查询到账户')
+      target.value = data
+    } catch {
+      errors.push(label)
+    }
+  }
+  loading.value = true
+  loadError.value = ''
+  merchants.value = []
+  const tasks = [read(accounts, () => listMerchantAccounts(), '货款账户')]
+  if (currentTab !== 'accounts') tasks.push(read(...tables[currentTab], '当前台账'))
+  await Promise.all(tasks)
+  if (version !== loadVersion) return
+  if (!isMerchantUser.value) {
+    merchants.value = accounts.value.map((item) => ({ id: item.merchantId, merchantName: item.merchantName }))
+  }
+  loadError.value = errors.length ? errors.join('及') + '未获取，请重新读取' : ''
+  loading.value = false
+}
 const openApply = () => { applyForm.value = { requestNo: withdrawalRequestNo(), merchantId: isMerchantUser.value ? store.userInfo.merchantId : null, requestedAmount: 0 }; applyVisible.value = true }
 const submitApply = async () => { if (saving.value) return; saving.value = true; try { await applyMerchantWithdrawal(applyForm.value); ElMessage.success('提现申请已提交'); applyVisible.value = false; tab.value = 'withdrawals'; await loadCurrent() } finally { saving.value = false } }
-const openDeposit = (row, operationType) => { currentAccount.value = row; depositForm.value = { merchantId: row.merchantId, operationType, amount: 0, reason: '' }; depositVisible.value = true }
-const submitDeposit = async () => { if (saving.value) return; if (!depositForm.value.reason?.trim()) return ElMessage.warning('请填写保证金调整原因'); saving.value = true; try { const payload = { merchantId: depositForm.value.merchantId, amount: depositForm.value.amount, reason: depositForm.value.reason.trim(), operationNo: operationNo() }; if (depositForm.value.operationType === 'FREEZE') await freezeMerchantDeposit(payload); else if (depositForm.value.operationType === 'RECEIVE') await receiveMerchantDeposit(payload); else await releaseMerchantDeposit(payload); ElMessage.success('保证金已更新'); depositVisible.value = false; await loadCurrent() } finally { saving.value = false } }
+watch(() => store.userInfo?.id, () => {
+  activeScope = ''
+  depositVisible.value = false
+  depositForm.value = {}
+}, { flush: 'sync' })
+
+const openDeposit = (row, operationType) => {
+  if (saving.value || !canManage.value) return
+  try {
+    const scope = depositScope(store.userInfo?.id, row, operationType)
+    const ticket = readDeposit(scope)
+    activeScope = scope
+    currentAccount.value = row
+    depositPending.value = Boolean(ticket)
+    depositRestored.value = Boolean(ticket)
+    depositForm.value = {
+      merchantId: row.merchantId, operationType, amount: undefined, reason: '',
+      ...(ticket ? { operationNo: ticket.operationNo } : { operationNo: operationNo() }),
+    }
+    depositVisible.value = true
+  } catch {
+    ElMessage.warning('无法读取当前账号的待核对操作，请先核对保证金流水')
+  }
+}
+
+const verifyReceipt = async (flow, scope, ticket) => {
+  if (flow?.operationNo !== ticket.operationNo ||
+      depositScope(flow.operatorId, flow, flow.operationType) !== scope ||
+      await fingerprint(scope, flow) !== ticket.fingerprint) throw new Error('流水与原申请不符')
+}
+
+const checkDeposit = async (form, scope, ticket) => {
+  const { data } = await listMerchantDepositFlows({ merchantId: form.merchantId })
+  if (!Array.isArray(data)) throw new Error('保证金流水未获取')
+  const flow = data.find(item => item.operationNo === ticket.operationNo)
+  if (!flow) return false
+  await verifyReceipt(flow, scope, ticket)
+  return true
+}
+const submitDeposit = async () => {
+  if (saving.value || !canManage.value || !depositVisible.value) return
+  const form = { ...depositForm.value }
+  const scope = activeScope
+  const stillCurrent = () => activeScope === scope && canManage.value &&
+    scope === depositScope(store.userInfo?.id, currentAccount.value, form.operationType) &&
+    String(form.merchantId) === String(currentAccount.value?.merchantId)
+  saving.value = true
+  try {
+    if (!stillCurrent()) return
+    const pending = readDeposit(scope)
+    if (Boolean(pending) !== depositPending.value || (pending && pending.operationNo !== form.operationNo)) {
+      return ElMessage.warning('待核对操作已变化，请重新打开')
+    }
+    let ticket = pending
+    if (!pending || !(await checkDeposit(form, scope, pending))) {
+      if (!form.reason?.trim()) return ElMessage.warning(pending ? '未查到原流水，请填写原金额和原原因' : '请填写保证金调整原因')
+      if (!(Number(form.amount) > 0)) return ElMessage.warning('保证金金额必须大于0')
+      const digest = await fingerprint(scope, form)
+      if (pending && digest !== pending.fingerprint) return ElMessage.warning('金额或原因与原申请不一致，未重试')
+      if (!stillCurrent()) return
+      ticket = { operationNo: form.operationNo, fingerprint: digest }
+      // 先记录再提交，断网或刷新也不会丢掉原号。会话不可用时不发起变动。
+      rememberDeposit(scope, ticket)
+      const payload = { merchantId: form.merchantId, amount: form.amount, reason: form.reason.trim(), operationNo: form.operationNo }
+      try {
+        const submit = { FREEZE: freezeMerchantDeposit, RECEIVE: receiveMerchantDeposit, RELEASE: releaseMerchantDeposit }
+        const { data } = await submit[form.operationType](payload)
+        await verifyReceipt(data, scope, ticket)
+      } catch (error) {
+        if (error?.isAdminStepUpCancelled || error?.responseStatus === 200) {
+          if (!pending) forgetDeposit(scope, ticket)
+          return
+        }
+        if (!stillCurrent()) return
+        depositPending.value = true
+        if (!(await checkDeposit(form, scope, ticket))) return ElMessage.warning('结果未确认，请使用原操作号核对')
+      }
+    }
+    forgetDeposit(scope, ticket)
+    if (!stillCurrent()) return
+    depositPending.value = false
+    depositRestored.value = false
+    depositVisible.value = false
+    ElMessage.success('保证金已更新')
+    await loadCurrent()
+  } catch {
+    ElMessage.warning('无法核对原申请或流水，请保留原操作号并检查浏览器会话')
+  } finally {
+    saving.value = false
+  }
+}
 const openReview = (row) => { current.value = row; reviewForm.value = { invoiceRequiredAmount: Number(row.invoiceRequiredAmount || 0), invoiceReceivedAmount: Number(row.invoiceReceivedAmount || 0), invoiceStatus: row.invoiceStatus || 'NOT_REQUIRED', adjustmentAmount: Number(row.adjustmentAmount || 0), adjustmentReason: row.adjustmentReason || '' }; reviewVisible.value = true }
 const submitReview = async () => runAction(`review-${current.value.id}`, async () => { await ElMessageBox.confirm('确认保存本笔提现的发票状态和打款调整？', '确认保存财务审核', { type: 'warning' }); await reviewMerchantWithdrawal(current.value.id, reviewForm.value); ElMessage.success('发票与审核信息已保存'); reviewVisible.value = false; await loadCurrent() })
 const openPay = (row) => { current.value = row; payForm.value = { actualPaidAmount: Number(row.requestedAmount || 0) + Number(row.adjustmentAmount || 0), paymentReference: '', paymentVoucherUrl: '' }; payVisible.value = true }
@@ -233,16 +370,12 @@ const showEvents = async (row) => { withdrawalEvents.value = (await listMerchant
 
 onMounted(async () => {
   await loadCurrent()
-  if (!isMerchantUser.value) {
-    if (tab.value !== 'accounts') accounts.value = (await listMerchantAccounts()).data || []
-    merchants.value = accounts.value.map((item) => ({ id: item.merchantId, merchantName: item.merchantName }))
-  }
   if (isMerchantUser.value && store.hasPermission('shop:order')) {
     try {
       const res = await getAdminOrderWorkSummary()
       orderSummary.value = { pendingShipment: Number(res.data?.pendingShipment || 0), afterSale: Number(res.data?.afterSale || 0) }
     } catch {
-      orderSummary.value = { pendingShipment: 0, afterSale: 0 }
+      orderSummary.value = { pendingShipment: '—', afterSale: '—' }
     }
   }
 })

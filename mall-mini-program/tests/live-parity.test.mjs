@@ -31,3 +31,24 @@ test('直播总开关关闭/错号详情/旧请求晚到一律关闭页面；危
   for(const enabled of [0,'0',false]){const env=commerceEnv(()=>({displayConfig:{liveSquareEnabled:enabled}})),page=env.page('store-content');page.onLoad({type:'live',id:'1'});await page.onShow();assert.equal(env.calls.length,1);assert.match(page.data.error,/暂未开放/)}
   const env=commerceEnv(o=>o.url==='/shop/home'?{displayConfig:{liveSquareEnabled:1}}:item(2,'LIVE')),page=env.page('store-content');page.onLoad({type:'live',id:'1'});await page.onShow();assert.match(page.data.error,/不存在/);assert.equal(page.data.room,null)
 })
+
+test('直播和回放只将兼容的 HTTPS 播放地址交给原生播放器', async () => {
+  for (const [state, watchUrl, valid] of [
+    ['LIVE', 'https://media.example.test/live.m3u8?signature=demo', true],
+    ['ENDED', 'https://media.example.test/live.MP4#t=1', true],
+    ['LIVE', 'http://media.example.test/live.mp4', false],
+    ['LIVE', 'https://media.example.test/portal', false],
+    ['UPCOMING', 'https://media.example.test/live.mp4', false],
+  ]) {
+    const data = item(1, state)
+    data.room.watchUrl = watchUrl
+    const env = commerceEnv(o => o.url === '/shop/home' ? {displayConfig:{liveSquareEnabled:1}}
+      : o.url === '/shop/live-rooms/1' ? data : [])
+    const page = env.page('store-content')
+    try {
+      page.onLoad({ type: 'live', id: '1' })
+      await page.onShow()
+      assert.equal(page.data.videoUrl, valid ? watchUrl : '')
+    } finally { page.onUnload() }
+  }
+})

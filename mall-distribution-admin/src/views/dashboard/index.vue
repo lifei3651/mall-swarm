@@ -2,10 +2,9 @@
   <div class="dashboard-container" :class="{ 'has-trend': canReadFinance }" v-loading="loading">
     <header class="command-header">
       <div class="command-title">
-        <span class="command-mark"><el-icon><TrendCharts /></el-icon></span>
         <div>
           <h1>经营概览</h1>
-          <p>数据更新于 {{ lastUpdated || '加载中' }}</p>
+          <p>{{ loadFailed ? '数据未获取' : (lastUpdated || '加载中') }}</p>
         </div>
       </div>
       <div class="command-meta">
@@ -20,6 +19,8 @@
       </div>
     </header>
 
+    <el-alert v-if="loadFailed" title="未能获取经营数据，请刷新重试" type="error" :closable="false" show-icon />
+    <template v-else>
     <section v-if="canReadFinance" class="metric-strip" aria-label="核心经营指标">
       <article v-for="(item, index) in coreMetrics" :key="item.title" class="core-metric" :class="`tone-${item.tone}`">
         <div class="metric-copy">
@@ -30,7 +31,7 @@
             <small :class="item.state">{{ item.caption }}</small>
           </div>
         </div>
-        <div :ref="(element) => setMetricChartRef(element, index)" class="metric-spark" aria-hidden="true"></div>
+        <div :ref="(element) => setMetricChartRef(element, index)" class="metric-spark" v-if="index < 3" aria-hidden="true"></div>
       </article>
     </section>
 
@@ -39,11 +40,13 @@
         <div class="panel-heading">
           <div>
             <div class="heading-title"><el-icon><Histogram /></el-icon><h2>销售趋势</h2></div>
-            <p>近30天有效销售趋势与7日均线（单位：元）</p>
+            <p>有效销售额与 7 日均线（元）</p>
           </div>
-          <span class="range-chip"><el-icon><Clock /></el-icon>近30天</span>
+          <div class="range-options" aria-label="销售趋势范围">
+            <button v-for="days in [7,14,30]" :key="days" :aria-pressed="days === trendDays" type="button" @click="changeRange(days)">近{{ days }}天</button>
+          </div>
         </div>
-        <div ref="salesTrendChart" class="trend-chart" aria-label="近30天有效销售趋势图"></div>
+        <div ref="salesTrendChart" class="trend-chart" :aria-label="`近${trendDays}天有效销售趋势图`"></div>
       </section>
 
       <aside class="decision-rail">
@@ -176,15 +179,16 @@
       </section>
     </div>
     <el-empty v-if="!hasDashboardContent" description="当前账号未授权查看经营数据" />
+    </template>
   </div>
 </template>
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { modeMenuAllowed } from '@/utils/customerBusinessMode'
 import { useRouter } from 'vue-router'
 import {
   ArrowRight,
-  Clock,
   Coin,
   Download,
   Goods,
@@ -194,7 +198,6 @@ import {
   Refresh,
   RefreshLeft,
   Tickets,
-  TrendCharts,
   User,
   Van,
   Wallet,
@@ -209,6 +212,12 @@ const store = useAppStore()
 const loading = ref(false)
 const exporting = ref(false)
 const dashboard = ref({})
+const loadFailed = ref(false)
+const trendDays = ref(14)
+function changeRange(days) {
+  trendDays.value = days
+  renderTrend()
+}
 const orderWorkSummary = ref({ pendingShipment: 0, afterSale: 0 })
 const lastUpdated = ref('')
 const salesTrendChart = ref(null)
@@ -240,9 +249,9 @@ const todayComparison = computed(() => {
 })
 
 const coreMetrics = computed(() => [
-  { title: '累计销售额', value: `¥${money(dashboard.value.totalSalesAmount)}`, caption: '历史有效成交', state: 'neutral', tone: 'blue', icon: Coin },
-  { title: '本月销售额', value: `¥${money(dashboard.value.monthSalesAmount)}`, caption: '本自然月累计', state: 'positive', tone: 'violet', icon: Wallet },
-  { title: '今日销售额', value: `¥${money(dashboard.value.todaySalesAmount)}`, caption: todayComparison.value.text, state: todayComparison.value.state, tone: 'cyan', icon: Histogram },
+  { title: '今日销售额', value: `¥${money(dashboard.value.todaySalesAmount)}`, caption: todayComparison.value.text, state: todayComparison.value.state, tone: 'blue', icon: Histogram },
+  { title: '本月销售额', value: `¥${money(dashboard.value.monthSalesAmount)}`, caption: '本自然月累计', state: 'positive', tone: 'cyan', icon: Wallet },
+  { title: '累计销售额', value: `¥${money(dashboard.value.totalSalesAmount)}`, caption: '历史有效成交', state: 'neutral', tone: 'violet', icon: Coin },
   { title: '账面利润（含预计）', value: `¥${money(dashboard.value.totalProfitAmount)}`, caption: `利润率 ${percent(dashboard.value.profitRate)}`, state: Number(dashboard.value.totalProfitAmount || 0) < 0 ? 'negative' : 'neutral', tone: 'amber', icon: Money },
 ])
 
@@ -253,7 +262,9 @@ const taskItems = computed(() => [
   { title: '待结算奖金', description: `待结算金额 ¥${money(dashboard.value.unsettledCommission)}`, count: dashboard.value.unsettledCommissionCount, unit: '笔', path: '/commission/settle', permission: 'commission:manage', tone: 'amber', icon: Coin },
   { title: '待转化会员', description: '已注册但尚未成为正式会员', count: dashboard.value.pendingMemberCount, unit: '人', path: '/members/list', permission: 'shop:member', tone: 'cyan', icon: User },
 ])
-const visibleTasks = computed(() => taskItems.value.filter((item) => store.hasPermission(item.permission)))
+const visibleTasks = computed(() => taskItems.value.filter(item => store.hasPermission(item.permission)
+  && (!item.path.startsWith('/shop/orders') || store.hasPermission('shop:order'))
+  && modeMenuAllowed(item.path, store.businessMode, store.businessModeReady)))
 const totalTaskCount = computed(() => visibleTasks.value.reduce((total, item) => total + Number(item.count || 0), 0))
 const hasDashboardContent = computed(() => canReadFinance.value || canReadMembers.value
   || canReadProducts.value || visibleTasks.value.length > 0)
@@ -300,10 +311,9 @@ const renderMetricCharts = () => {
   const dailyValues = (dashboard.value.performanceTrend || []).map((item) => Number(item.performanceAmount || 0))
   const monthlyValues = (dashboard.value.monthlyPerformanceTrend || []).map((item) => Number(item.performanceAmount || 0))
   const palettes = [
-    { line: '#315cdd', fill: 'rgba(79,140,255,.16)', data: dailyValues },
+    { line: '#315cdd', fill: 'rgba(79,140,255,.16)', data: dailyValues.slice(-7) },
+    { line: '#0a9a92', fill: 'rgba(22,198,232,.15)', data: dailyValues },
     { line: '#7351cb', fill: 'rgba(138,99,255,.16)', data: monthlyValues },
-    { line: '#0a9a92', fill: 'rgba(22,198,232,.15)', data: dailyValues.slice(-7) },
-    { line: '#f59e0b', fill: 'rgba(245,158,11,.14)', data: monthlyValues },
   ]
   metricChartRefs.forEach((element, index) => {
     if (!element) return
@@ -315,7 +325,7 @@ const renderMetricCharts = () => {
       xAxis: { type: 'category', show: false, boundaryGap: false, data: palette.data.map((_, dataIndex) => dataIndex) },
       yAxis: { type: 'value', show: false, min: 'dataMin', max: 'dataMax' },
       series: [{
-        type: 'line', data: palette.data.length ? palette.data : [0, 0], smooth: true, showSymbol: false,
+        type: 'line', data: palette.data, smooth: true, showSymbol: false,
         lineStyle: { width: 1.6, color: palette.line }, areaStyle: { color: palette.fill },
       }],
     })
@@ -323,12 +333,12 @@ const renderMetricCharts = () => {
   })
 }
 
-const renderCharts = async () => {
-  await ensureEcharts()
-  if (salesTrendChart.value) {
+const renderTrend = () => {
+  if (echarts && salesTrendChart.value) {
     salesTrendChartInstance?.dispose()
     salesTrendChartInstance = echarts.init(salesTrendChart.value)
-    const trend = dashboard.value.performanceTrend || []
+    const series = dashboard.value.performanceTrend || []
+    const trend = series.slice(-trendDays.value)
     const values = trend.map((item) => Number(item.performanceAmount || 0))
     salesTrendChartInstance.setOption({
       animationDuration: 650,
@@ -350,17 +360,21 @@ const renderCharts = async () => {
       series: [
         {
           name: '有效销售额', type: 'line', smooth: true, showSymbol: false, data: values,
-          lineStyle: { width: 2.6, color: '#315cdd' }, areaStyle: { color: 'rgba(49,92,221,.09)' },
+          lineStyle: { width: 2.6, color: '#315cdd' }, areaStyle: { color: { type: 'linear', x: 0, x2: 0, y: 0, y2: 1, colorStops: [{ offset: 0, color: '#b7cbff' }, { offset: 1, color: '#f9fbff' }] } },
           markPoint: values.length ? { symbol: 'circle', symbolSize: 12, data: [{ coord: [values.length - 1, values.at(-1)], name: '今天' }], itemStyle: { color: '#315cdd', borderColor: '#dce9ff', borderWidth: 2 }, label: { show: false } } : undefined,
         },
         {
-          name: '7日均线', type: 'line', smooth: true, showSymbol: false, data: rollingAverage(values),
+          name: '7日均线', type: 'line', smooth: true, showSymbol: false, data: rollingAverage(series.map(item => Number(item.performanceAmount || 0))).slice(-trendDays.value),
           lineStyle: { width: 1.4, type: 'dashed', color: '#9aa8be' },
         },
       ],
     })
   }
+}
 
+const renderCharts = async () => {
+  await ensureEcharts()
+  renderTrend()
   if (financeChart.value && hasFinanceComposition.value) {
     financeChartInstance?.dispose()
     financeChartInstance = echarts.init(financeChart.value)
@@ -386,10 +400,13 @@ const loadDashboard = async () => {
   loading.value = true
   try {
     const [res] = await Promise.all([getDashboard(), loadOrderWorkSummary()])
+    loadFailed.value = false
     dashboard.value = res.data || {}
     lastUpdated.value = new Date().toLocaleString('zh-CN', { hour12: false })
     await nextTick()
-    renderCharts()
+    await renderCharts()
+  } catch {
+    loadFailed.value = true
   } finally {
     loading.value = false
   }
@@ -486,17 +503,6 @@ onBeforeUnmount(() => {
 }
 
 .command-title { gap: 12px; }
-.command-mark {
-  width: 42px;
-  height: 42px;
-  display: grid;
-  place-items: center;
-  color: #3478f6;
-  font-size: 21px;
-  border: 1px solid #cfe0ff;
-  border-radius: 12px;
-  background: #eff6ff;
-}
 .command-title h1 { margin: 0; font-size: 22px; line-height: 1.2; letter-spacing: .5px; }
 .command-title p { margin: 5px 0 0; color: #667085; font-size: 12px; }
 .command-meta { justify-content: flex-end; gap: 10px; color: var(--muted); font-size: 13px; }
@@ -526,34 +532,22 @@ onBeforeUnmount(() => {
 .metric-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-bottom: 14px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #ffffff;
-  box-shadow: var(--admin-panel-shadow);
+  margin-bottom:18px;
+  gap:16px;
 }
-.core-metric { position: relative; min-width: 0; padding: 18px 16px 15px; overflow: hidden; }
-.core-metric + .core-metric { border-left: 1px solid var(--line); }
-.metric-copy { position: relative; z-index: 1; gap: 12px; }
-.metric-icon {
-  width: 38px;
-  height: 38px;
-  display: grid;
-  flex: 0 0 38px;
-  place-items: center;
-  color: var(--accent);
-  font-size: 19px;
-  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--accent) 13%, transparent);
-}
-.metric-label { display: block; color: #667085; font-size: 12px; }
-.core-metric strong { display: block; margin-top: 5px; font-size: clamp(20px, 1.7vw, 28px); line-height: 1.15; overflow-wrap: anywhere; }
-.core-metric small { display: block; margin-top: 6px; color: #667085; font-size: 12px; }
-.core-metric small.positive { color: #067647; }
-.core-metric small.negative { color: #b42318; }
-.metric-spark { height: 40px; margin: 15px 0 0; }
+.core-metric { position:relative; min-width:0; padding:18px 20px; background:white; border-radius:14px; border:1px solid var(--line); box-shadow:var(--admin-panel-shadow); }
+.metric-copy { display:block; position:relative; z-index:1; }
+.metric-icon { display:grid; position:absolute; place-items:center; width:34px; height:34px; border-radius:10px; color:var(--accent); font-size:18px; background:color-mix(in srgb,var(--accent) 11%,white); }
+.metric-label { display:flex; align-items:center; min-height:34px; padding-left:44px; color:#445573; font-weight:600; font-size:14px; }
+.core-metric strong { display:block; margin:12px 0 8px; font-size:clamp(21px,2vw,30px); line-height:1.18; overflow-wrap:anywhere; }
+.core-metric small { display:block; color:var(--muted); font-size:12px; }
+.core-metric small.positive { color:#067647; }
+.core-metric small.negative { color:#b42318; }
+.metric-spark { height:34px; position:absolute; right:16px; bottom:10px; width:28%; }
+.range-options { display:flex; gap:2px; background:var(--admin-bg); padding:3px; border-radius:8px; }
+.range-options button { padding:7px 10px; border:0; background:transparent; font-size:12px; color:var(--admin-muted); cursor:pointer; border-radius:6px; }
+.range-options button[aria-pressed=true] { color:var(--admin-primary); background:white; box-shadow:0 1px 4px #17233c12; }
+.trend-panel .panel-heading { flex-wrap:wrap; }
 .tone-blue { --accent: #315cdd; }
 .tone-violet { --accent: #7351cb; }
 .tone-cyan { --accent: #0a9a92; }
@@ -562,15 +556,20 @@ onBeforeUnmount(() => {
 .dashboard-main-grid { margin-bottom: 14px; }
 @media (min-width: 1140px) {
   .dashboard-container.has-trend {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(280px, 23vw, 350px);
-    column-gap: 16px;
-    align-items: start;
-    .command-header, .metric-strip { grid-column: 1 / -1; }
-    .dashboard-main-grid { display: contents; }
-    .decision-rail { grid-area: 3 / 2 / span 2 / 3; }
-    .insight-grid { grid-area: 4 / 1; }
-    .trend-panel { grid-area: 3 / 1; margin-bottom: 14px; }
+    display:grid; grid-template-columns:minmax(0,1fr) clamp(330px,28vw,450px); gap:18px;
+    .command-header, .metric-strip, > .el-alert { grid-column:1 / -1; margin-bottom:0; }
+    .dashboard-main-grid, .decision-rail, .insight-grid { display:contents; }
+    .trend-panel { grid-area:3 / 1; }
+    .task-panel { grid-area:3 / 2; }
+    .ranking-panel { grid-area:4 / 1; }
+    .finance-panel { grid-column:2; grid-row:4 / span 2; }
+    .risk-panel { grid-column:1; grid-row:5; }
+    .member-panel { grid-column:1 / -1; grid-row:6; }
+    .finance-body { grid-template-columns:minmax(0,1fr); }
+    .finance-chart,.empty-ring { justify-self:center; width:158px; height:158px; }
+    .finance-summary { grid-template-columns:1fr; }
+    &:not(:has(.task-panel)) .trend-panel { grid-column:1 / -1; }
+    &:not(:has(.ranking-panel)) .risk-panel { grid-row:4; }
   }
 }
 .command-panel { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: var(--admin-panel-shadow); }
@@ -594,7 +593,8 @@ onBeforeUnmount(() => {
 .ranking-panel { padding: 16px; }
 .task-list,
 .risk-list { margin-top: 12px; }
-.task-list { display: grid; gap: 8px; }
+.task-list { display:grid; }
+.task-panel .panel-heading > span { color:var(--admin-primary); background:var(--admin-primary-soft); padding:4px 9px; border-radius:7px; }
 .task-row {
   width: 100%;
   display: grid;
@@ -604,8 +604,7 @@ onBeforeUnmount(() => {
   padding: 10px;
   color: inherit;
   text-align: left;
-  border: 1px solid #e5ebf2;
-  border-radius: 9px;
+  border:0; border-bottom:1px solid #edf1f7;
   background: #ffffff;
   cursor: pointer;
   transition: background .18s ease, border-color .18s ease, transform .18s ease;
@@ -713,8 +712,6 @@ onBeforeUnmount(() => {
 
 @media (max-width: 1139px) {
   .metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .core-metric:nth-child(3) { border-left: 0; border-top: 1px solid var(--line); }
-  .core-metric:nth-child(4) { border-top: 1px solid var(--line); }
 
   .decision-rail { position: static; width: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; margin-top: 14px; }
 
@@ -732,7 +729,6 @@ onBeforeUnmount(() => {
   .metric-strip,
   .decision-rail,
   .insight-grid { grid-template-columns: 1fr; }
-  .core-metric + .core-metric { border-top: 1px solid var(--line); border-left: 0; }
   .ranking-panel { grid-column: auto; }
   .trend-chart { height: 290px; }
   .finance-summary { grid-template-columns: 1fr; gap: 7px; }

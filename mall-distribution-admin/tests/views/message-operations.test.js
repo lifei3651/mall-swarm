@@ -6,6 +6,9 @@ const api=readFileSync(resolve(process.cwd(),'src/api/messageOperation.js'),'utf
 describe('message operations safety boundary',()=>{
   it('shows templates channels deliveries and keeps all external channels closed',()=>{
     expect(source).toContain('消息模板');expect(source).toContain('发送记录');expect(source).toContain('外部通道生产默认关闭')
+    expect(source).toContain('关闭某个事件的站内消息或停用对应模板后')
+    expect(source).toContain('需授权和渠道就绪')
+    expect(source).toContain('渠道状态读取失败')
     expect(source).toContain('短信');expect(source).toContain('App 推送');expect(source).toContain('小程序订阅')
   })
   it('shows retry history without exposing a resend action',()=>{

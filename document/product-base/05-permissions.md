@@ -78,7 +78,7 @@ flowchart TD
 |`merchant:staff-manage`|当前商户入驻资料和子账号管理，授予主体为平台授权人员|仅负责人|
 |`line-change:apply`|移线记录、执行移线及处理遗留待审记录|不可授|
 |`commission:manage`|佣金记录和处理|不可授|
-|`import:manage`|迁移、历史数据导入相关接口。不要据此推断所有订单物流动作的权限|不可授|
+|`import:manage`|历史订单与存量团队迁移。团队预览和执行若指定承接上级，另验 `distribution:manage` 与上级有效性。物流发货单独授权|不可授|
 
 - 保存时自动补齐 `shop:aftersale → shop:order`、`finance:manage → finance:read`、`line-change:apply → distribution:manage`。空集合在服务层回填 `admin:read`，仅发货等非空组合不因本人改密自动追加此项。旧 `admin:write` 为兼容清理项，旧 `line-change:audit` 不授予移线权限。
 - 角色分工建议，待方案确认后再实施。用既有勾选模拟商品岗、履约岗、售后岗、财务查询岗与财务操作岗。按需分配基础查看，不为解决改密或刷新问题扩大访问范围。若客户要求“只查订单不能发货”“仅发券不能改商城配置”，应列为需要细分权限的差距，不能承诺通过现有勾选实现。

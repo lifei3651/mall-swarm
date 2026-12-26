@@ -149,11 +149,29 @@ class AdminSensitiveOperationControllerTest {
         processing.setState("PROCESSING");
         when(payoutService.start(200L)).thenReturn(processing);
 
-        controller.auditWithdraw(dto);
+        org.junit.jupiter.api.Assertions.assertTrue(controller.auditWithdraw(dto).getMessage().contains("处理中"));
 
         verify(payoutService).requireReady(200L);
         verify(withdrawService).auditWithdraw(dto);
         verify(payoutService).start(200L);
+    }
+
+    @Test
+    void approvalDoesNotPromiseSuccessForUnconfirmedPayments() {
+        var withdrawals = mock(WithdrawService.class);
+        var payouts = mock(WithdrawalPayoutService.class);
+        var controller = new WithdrawController(withdrawals, payouts, mock(com.macro.mall.distribution.service.PerformanceService.class));
+        var dto = new WithdrawAuditDTO();
+        dto.setId(201L);
+        dto.setStatus(1);
+        when(withdrawals.auditWithdraw(dto)).thenReturn(true);
+        var payout = new WithdrawalPayoutVO();
+        when(payouts.start(201L)).thenReturn(payout);
+        for (var pair : java.util.Map.of("UNKNOWN", "核对原流水", "WAIT_USER_CONFIRM", "等待用户确认收款",
+                "FAILED", "渠道返回失败", "SUCCESS", "已核验到账").entrySet()) {
+            payout.setState(pair.getKey());
+            org.junit.jupiter.api.Assertions.assertTrue(controller.auditWithdraw(dto).getMessage().contains(pair.getValue()));
+        }
     }
 
     @Test

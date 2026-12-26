@@ -10,11 +10,13 @@
     <div class="search-container">
       <el-form :inline="true" :model="query">
         <el-form-item label="模块">
-          <el-select v-model="query.moduleName" clearable placeholder="全部模块" style="width:160px" @change="fetchLogs">
+          <el-select v-model="query.moduleName" clearable placeholder="全部模块" style="width:160px" @change="applyFilters">
             <el-option label="会员资产" value="ASSET" />
             <el-option label="会员关系" value="AGENT" />
             <el-option label="订单" value="ORDER" />
-            <el-option label="商城设置" value="BONUS_CONFIG" />
+            <el-option label="商城设置" value="TENANT_CONFIG" />
+            <el-option label="奖金设置" value="BONUS_CONFIG" />
+            <el-option label="发货与订单" value="SHOP_ORDER" />
             <el-option label="ERP" value="ERP" />
             <el-option label="后台操作" value="ADMIN_API" />
             <el-option label="后台登录" value="ADMIN_AUTH" />
@@ -24,10 +26,10 @@
         </el-form-item>
         <el-form-item label="时间范围">
           <el-date-picker v-model="dateRange" type="datetimerange" value-format="YYYY-MM-DDTHH:mm:ss"
-            start-placeholder="开始时间" end-placeholder="结束时间" @change="fetchLogs" />
+            start-placeholder="开始时间" end-placeholder="结束时间" @change="applyFilters" />
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" @click="fetchLogs">查询</el-button>
+          <el-button type="primary" @click="applyFilters">查询</el-button>
         </el-form-item>
       </el-form>
     </div>
@@ -39,7 +41,7 @@
         <template #default="{ row }"><span class="action-text">{{ actionDescription(row) }}</span></template>
       </el-table-column>
       <el-table-column label="模块" width="110"><template #default="{ row }">{{ moduleName(row.moduleName) }}</template></el-table-column>
-      <el-table-column label="结果" width="85"><template #default="{ row }"><el-tag :type="isFailed(row) ? 'danger' : 'success'">{{ isFailed(row) ? '失败' : '成功' }}</el-tag></template></el-table-column>
+      <el-table-column label="结果" width="102"><template #default="{ row }"><el-tag :type="operationOutcome(row).type">{{ operationOutcome(row).label }}</el-tag></template></el-table-column>
       <el-table-column label="详情" width="90" fixed="right">
         <template #default="{ row }">
           <el-button type="primary" link @click="openDetail(row)">查看</el-button>
@@ -55,7 +57,7 @@
       v-model:current-page="pagination.page"
       v-model:page-size="pagination.size"
       @current-change="fetchLogs"
-      @size-change="fetchLogs"
+      @size-change="applyFilters"
     />
 
     <el-dialog v-model="detailVisible" title="操作详情" width="760px">
@@ -63,7 +65,7 @@
         <el-descriptions-item label="操作时间">{{ formatOperationTime(current.createTime) }}</el-descriptions-item>
         <el-descriptions-item label="操作人">{{ current.operatorName }}</el-descriptions-item>
         <el-descriptions-item label="业务模块">{{ moduleName(current.moduleName) }}</el-descriptions-item>
-        <el-descriptions-item label="操作结果">{{ isFailed(current) ? '失败' : '成功' }}</el-descriptions-item>
+        <el-descriptions-item label="操作结果">{{ operationOutcome(current).label }}</el-descriptions-item>
         <el-descriptions-item label="做了什么" :span="2">{{ actionDescription(current) }}</el-descriptions-item>
         <el-descriptions-item label="关联对象" :span="2">{{ targetDescription(current) }}</el-descriptions-item>
         <el-descriptions-item label="客户端IP">{{ current.ipAddress || '-' }}</el-descriptions-item>
@@ -79,6 +81,7 @@
 </template>
 
 <script setup>
+import { operationOutcome } from '@/utils/operationOutcome'
 import { onMounted, ref } from 'vue'
 import { getOperationLogRetention, listOperationLogs } from '@/api/operationLog'
 import { formatDateTime as formatOperationTime } from '@/utils/dateTime'
@@ -92,8 +95,15 @@ const detailVisible = ref(false)
 const current = ref({})
 const retentionDays = ref(365)
 
+let lastRequest = 0
+const applyFilters = () => {
+  pagination.value.page = 1
+  return fetchLogs()
+}
 const fetchLogs = async () => {
+  const currentRequest = ++lastRequest
   loading.value = true
+  logs.value = []
   try {
     const res = await listOperationLogs({
       ...query.value,
@@ -102,10 +112,11 @@ const fetchLogs = async () => {
       pageNum: pagination.value.page,
       pageSize: pagination.value.size,
     })
+    if (currentRequest !== lastRequest) return
     logs.value = res.data?.list || []
     pagination.value.total = res.data?.total || 0
   } finally {
-    loading.value = false
+    if (currentRequest === lastRequest) loading.value = false
   }
 }
 
@@ -116,14 +127,14 @@ const openDetail = (row) => {
 
 
 const moduleName = (value) => ({
-  ASSET: '会员资产', AGENT: '会员关系', ORDER: '订单', BONUS_CONFIG: '奖金设置', ERP: 'ERP', ADMIN_API: '后台操作',
+  ASSET: '会员资产', AGENT: '会员关系', ORDER: '订单', TENANT_CONFIG: '商城设置', BONUS_CONFIG: '奖金设置', SHOP_ORDER: '发货与订单', ERP: 'ERP', ADMIN_API: '后台操作',
   ADMIN_AUTH: '后台登录', ADMIN_USER: '后台账号', WITHDRAW: '提现', AUDIT_LOG: '日志治理',
 }[value] || value || '其他')
 
 const operationName = (value) => ({
   ISSUE:'增加', DEDUCT:'扣减', CONSUME:'消费', WITHDRAW:'提现', TRANSFER:'转账',
   LINE_CHANGE_APPLY:'提交移线', LINE_CHANGE_APPROVE:'批准移线', LINE_CHANGE_REJECT:'拒绝移线', LINE_CHANGE_EXECUTE:'执行移线',
-  ASSET_PAY:'资产支付', CONFIG_SAVE:'保存配置', ORDER_PUSH_SUCCESS:'订单推送成功', ORDER_PUSH_FAIL:'订单推送失败', SHIPMENT_CALLBACK:'发货回传',
+  ASSET_PAY:'资产支付', CONFIG_SAVE:'保存配置', ORDER_PUSH_SUCCESS:'订单推送成功', ORDER_PUSH_STOPPED:'订单推送已停止', ORDER_PUSH_FAIL:'订单推送失败', SHIPMENT_CALLBACK:'发货回传',
   LEVEL_ADJUST:'调整会员级别',
   POST:'提交', PUT:'修改', DELETE:'删除', CREATE:'新增', UPDATE:'修改',
 }[value] || value || '操作')
@@ -164,7 +175,7 @@ const actionDescription = (row = {}) => {
   if (row.remark && !['后台接口调用，状态：200', '后台接口调用，状态：201'].includes(row.remark)) {
     if (row.moduleName !== 'ADMIN_API' || !row.remark.startsWith('后台接口')) return row.remark
   }
-  if (row.moduleName === 'ADMIN_API') return `${oldApiDescription(row.targetId, row.operationType)}，${isFailed(row) ? '执行失败' : '执行成功'}`
+  if (row.moduleName === 'ADMIN_API') return `${oldApiDescription(row.targetId, row.operationType)}，${operationOutcome(row).label}`
   return `${operationName(row.operationType)}${targetDescription(row)}`
 }
 
@@ -175,7 +186,7 @@ const targetDescription = (row = {}) => {
   }
   return row.targetId ? `${row.targetType || '对象'}：${row.targetId}` : (row.targetType || '-')
 }
-const isFailed = (row = {}) => /失败|异常|状态：4|状态：5|HTTP [45]/.test(row.remark || '')
+
 
 onMounted(async () => {
   const [retentionResult] = await Promise.allSettled([getOperationLogRetention(), fetchLogs()])

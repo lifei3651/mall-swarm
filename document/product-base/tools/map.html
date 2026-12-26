@@ -16,7 +16,7 @@ main{margin-left:234px}header{position:sticky;top:0;display:flex;align-items:cen
 </style></head><body>
 <aside>
 <strong><svg viewBox="0 0 36 36" fill="none"><rect width="36" height="36" rx="10" fill="#16a18b"/><path d="M18 9v8M9 24v-7h18v7" stroke="white" stroke-width="2"/><g fill="white"><rect x="14" y="6" width="8" height="7" rx="2"/><rect x="5" y="21" width="8" height="8" rx="2"/><rect x="23" y="21" width="8" height="8" rx="2"/></g></svg>灵启商城<span>产品地图</span></strong>
-<nav id="nav"></nav><small>按业务展开</small><div id="topics"></div><footer>本地复测 · 2026.12.22<br>修复前提交　d9950258<br>离线只读　无客户数据</footer>
+<nav id="nav"></nav><small>按业务展开</small><div id="topics"></div><footer>本地复测 · 2026.12.26<br>本轮起点　0027e190<br>离线只读　无客户数据</footer>
 </aside>
 <div class="over" id="cover"></div>
 <main><header>
@@ -178,7 +178,7 @@ function editions(){
 }
 function plan(filter){
  const items=F.filter(x=>!filter||[x.kind,x.state,x.priority].includes(filter))
- return head('标准化改造规划','先核对影响交易和交付的差异，再决定配置化或独立模块。四项已在本地修复，强制邀请留给独立邀请版。')+
+ return head('标准化改造规划','后台改版与十项修复已在本地复测，直播和消息仍需真实渠道验证。强制邀请留给独立邀请版。')+
  '<div class="filters">'+cat(['','通用','配置','模块','专属','储备','风险','待验','未开发','P1','P2','P3'].map(k=>pill('plan/'+k,k||'全部',(filter||'')===k)))+'</div>'+
  note('通用基座、独立商家版与邀请版分开验收。独立分级定价不回并基座。当前提交未认定为交付稳定版。')+
  sec('功能决策　'+items.length,cat(items.map(x=>fold(x.id+'　'+esc(x.name)+'　'+tag(x.priority)+' '+tag(x.kind)+' '+tag(x.state),'<div class="stack"><p>限制　'+esc(x.constraint)+'</p><p>建议　'+esc(x.proposal)+'</p><p>影响　'+esc(x.impact)+'</p>'+pill('f/'+x.id,'业务与验收 →')+'</div>',filter==='风险'))))

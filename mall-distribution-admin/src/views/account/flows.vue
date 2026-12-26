@@ -51,20 +51,23 @@
       </el-form>
     </div>
 
+    <el-alert v-if="queryError" :title="queryError" type="warning" :closable="false" show-icon class="search-feedback">
+      <el-button link type="primary" @click="fetchRows">重新查询</el-button>
+    </el-alert>
     <el-alert v-if="searchFeedback" :title="searchFeedback" type="warning" :closable="false" show-icon class="search-feedback" />
 
     <div class="summary-grid">
       <div class="summary-card primary">
         <div class="summary-label">筛选范围人工充值合计</div>
-        <div class="summary-value">¥{{ money(summary.totalRechargeAmount) }}</div>
+        <div class="summary-value">{{ summary.totalRechargeAmount == null ? '—' : '¥' + money(summary.totalRechargeAmount) }}</div>
       </div>
       <div class="summary-card income">
         <div class="summary-label">筛选范围收入合计</div>
-        <div class="summary-value">¥{{ money(summary.totalIncomeAmount) }}</div>
+        <div class="summary-value">{{ summary.totalIncomeAmount == null ? '—' : '¥' + money(summary.totalIncomeAmount) }}</div>
       </div>
       <div class="summary-card expense">
         <div class="summary-label">筛选范围支出合计</div>
-        <div class="summary-value">¥{{ money(summary.totalExpenseAmount) }}</div>
+        <div class="summary-value">{{ summary.totalExpenseAmount == null ? '—' : '¥' + money(summary.totalExpenseAmount) }}</div>
       </div>
     </div>
 
@@ -101,7 +104,7 @@
       <el-table-column prop="remark" label="说明" min-width="250" show-overflow-tooltip />
     </el-table>
 
-    <el-pagination
+    <el-pagination v-if="pagination.total > 0"
       class="pagination"
       background
       layout="total, prev, pager, next, sizes"
@@ -116,19 +119,20 @@
 </template>
 
 <script setup>
+import { useFinanceQuery } from '@/views/account/useFinanceQuery'
 import { onMounted, ref } from 'vue'
 import { getBalanceFlowSummary, listBalanceFlowRecords } from '@/api/assets'
 import { validateSearchKeyword } from '@/utils/searchFeedback'
 import { useSearchAutoRestore } from '@/utils/searchAutoRestore'
 import { formatDateTime } from '@/utils/dateTime'
 
-const loading = ref(false)
 const rows = ref([])
-const summary = ref({ totalRechargeAmount: 0, totalIncomeAmount: 0, totalExpenseAmount: 0 })
+const summary = ref({})
 const query = ref({ keyword: '', relatedNo: '', direction: null, sourceType: null, dateRange: [] })
 const pagination = ref({ page: 1, size: 20, total: 0 })
-const searchFeedback = ref('')
-const tableEmptyText = ref('暂无余额流水')
+const { loading, queryError, searchFeedback, tableEmptyText, runQuery, invalidSearch } = useFinanceQuery(
+  query, pagination, () => { rows.value = []; summary.value = {} }, '余额流水与合计未获取，请重试',
+)
 const { markSearchApplied: markKeywordSearchApplied } = useSearchAutoRestore(
   () => query.value.keyword,
   () => search(),
@@ -162,21 +166,14 @@ const sourceTag = (row) => row.bizType === 'COMMISSION_SETTLE' ? 'success' : (is
 
 const fetchRows = async () => {
   const validation = validateSearchKeyword(query.value.keyword, { label: '会员或流水号关键词' })
-  if (!validation.valid) {
-    rows.value = []
-    pagination.value.total = 0
-    searchFeedback.value = validation.message
-    tableEmptyText.value = '请修改搜索内容后重新查询'
-    return
-  }
+  if (!validation.valid) return invalidSearch(validation.message)
   query.value.keyword = validation.keyword
   markKeywordSearchApplied(validation.keyword)
   searchFeedback.value = ''
   tableEmptyText.value = validation.keyword
     ? `未找到与“${validation.keyword}”匹配的余额流水`
     : '暂无余额流水'
-  loading.value = true
-  try {
+  return runQuery(async () => {
     const params = {
       keyword: query.value.keyword?.trim() || undefined,
       relatedNo: query.value.relatedNo?.trim() || undefined,
@@ -187,19 +184,19 @@ const fetchRows = async () => {
       pageNum: pagination.value.page,
       pageSize: pagination.value.size,
     }
-    const [res, summaryRes] = await Promise.all([
+    return Promise.all([
       listBalanceFlowRecords(params),
       getBalanceFlowSummary(params),
     ])
-    rows.value = res.data?.list || []
-    pagination.value.total = res.data?.total || 0
-    summary.value = summaryRes.data || { totalRechargeAmount: 0, totalIncomeAmount: 0, totalExpenseAmount: 0 }
-  } finally {
-    loading.value = false
-  }
+  }, ([res, summaryRes]) => {
+    if (!Array.isArray(res.data?.list) || !summaryRes.data) throw new Error('余额数据不完整')
+    rows.value = res.data.list
+    pagination.value.total = res.data.total ?? rows.value.length
+    summary.value = summaryRes.data
+  })
 }
 
-const search = () => { pagination.value.page = 1; fetchRows() }
+const search = () => { pagination.value.page = 1; return fetchRows() }
 const reset = () => { query.value = { keyword: '', relatedNo: '', direction: null, sourceType: null, dateRange: [] }; search() }
 onMounted(fetchRows)
 </script>

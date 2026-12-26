@@ -418,7 +418,7 @@ const routes = [
       {
         path: 'import',
         name: 'Import',
-        redirect: '/import/agents',
+        redirect: '/import/orders',
         meta: { title: '数据迁移', icon: 'Upload' },
         children: [
           {

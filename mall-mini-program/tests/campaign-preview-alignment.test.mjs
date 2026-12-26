@@ -59,6 +59,7 @@ test('活动页循环使用有效的顶层编号，不再使用原生不支持�
   const env = commerceEnv(() => [row])
   const page = env.page('campaign'); await page.load()
   assert.equal(page.data.rows[0].id, '10')
+  page.onUnload()
   const template = readFileSync(new URL('../pages/campaign/index.wxml', import.meta.url), 'utf8')
   assert.match(template, /wx:key="id"/)
   assert.doesNotMatch(template, /wx:key="activity.id"/)
@@ -124,4 +125,34 @@ test('刷新无活动或读取失败时清除旧活动价，失败须弹窗并�
   assert.match(home.data.campaignError, /点击重试/)
   assert.ok(env.notices.some(notice => notice.includes('活动信息暂不可用')))
   home.onHide()
+})
+
+test('秒杀页到点向服务端核验开抢和结束，离开页面后废弃上一次计时器', async () => {
+  let page, timer, requests = 0
+  const upcoming = { ...activity({ perUserLimit: 2 }), activityState: 'UPCOMING', nextChangeInMillis: 4000 }
+  const active = { ...upcoming, activityState: 'ACTIVE', nextChangeInMillis: 10000 }
+  const responses = [[upcoming], [active], [], [upcoming]]
+  runMiniScript(readFileSync(new URL('../pages/campaign/index.js', import.meta.url), 'utf8'), {
+    Page: def => { page = { ...def, setData(patch) { Object.assign(this.data, patch) } } },
+    setTimeout: (callback, delay) => (timer = { callback, delay }),
+    clearTimeout: () => { timer = null }, wx: {},
+    require: id => id.endsWith('/request') ? async () => responses[requests++]
+      : id.endsWith('/format') ? { product: p => p, money: String }
+      : { pageData: () => ({}), hide() {} },
+  })
+  await page.load()
+  assert.equal(page.data.rows[0].canBuy, false)
+  assert.equal(timer.delay, 4050)
+  await timer.callback()
+  assert.equal(page.data.rows[0].canBuy, true)
+  assert.equal(timer.delay, 10050)
+  await timer.callback()
+  assert.equal(page.data.rows.length, 0)
+  assert.equal(timer, null)
+  await page.load()
+  const stale = timer.callback
+  page.onUnload()
+  assert.equal(timer, null)
+  await stale()
+  assert.equal(requests, 4)
 })

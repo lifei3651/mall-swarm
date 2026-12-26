@@ -127,7 +127,10 @@ const submitAudit = async () => {
       status: auditForm.value.status,
       auditRemark: auditForm.value.auditRemark,
     })
-    ElMessage.success(response.message || `${action}成功`)
+    const message = response.message || `${action}成功`
+    if (/失败|待核对|异常/.test(message)) ElMessage.warning(message)
+    else if (/处理中|等待/.test(message)) ElMessage.info(message)
+    else ElMessage.success(message)
     auditDialogVisible.value = false
     fetchData()
   } catch (e) {

@@ -74,7 +74,7 @@ import { listMerchantAccounts } from '@/api/merchant'
 
 const router = useRouter()
 const store = useAppStore()
-const orderSummary = ref({ pendingShipment: 0, afterSale: 0 })
+const orderSummary = ref({ pendingShipment: '—', afterSale: '—' })
 const account = ref({})
 
 const merchantName = computed(() => (
@@ -111,11 +111,11 @@ const quickActions = computed(() => [
   store.hasPermission('shop:order') && {
     title: '待发货订单',
     description: '查看订单并完成发货处理',
-    path: '/shop/orders',
+    path: '/shop/orders?orderState=PENDING_SHIPMENT',
     icon: ShoppingCart,
     value: orderSummary.value.pendingShipment,
   },
-  store.hasPermission('shop:aftersale') && {
+  store.hasPermission('shop:order') && store.hasPermission('shop:aftersale') && {
     title: '待处理售后',
     description: '审核并跟进客户售后申请',
     path: '/shop/orders?orderState=AFTER_SALE',
@@ -134,7 +134,7 @@ const quickActions = computed(() => [
     description: '查看待结算、可提现与资金流水',
     path: '/audit/merchant-finance',
     icon: Wallet,
-    value: money(account.value.availableAmount),
+    value: account.value.availableAmount == null ? '—' : money(account.value.availableAmount),
   },
 ].filter(Boolean))
 
@@ -165,11 +165,16 @@ onMounted(async () => {
 
 <style scoped>
 .merchant-home { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 1240px; margin: 0 auto; }
-.welcome-card { padding: 4px 0 0; overflow-wrap: anywhere; }
-.eyebrow { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--admin-primary); }
-.eyebrow .el-icon { font-size: 17px; }
-.welcome-card h1 { margin: 8px 0; font-size: 26px; }
-.welcome-card p { color: var(--admin-muted); line-height: 1.65; }
+.welcome-card {
+  display:grid; align-content:center; gap:6px; min-height:166px; padding:28px 32% 28px 30px;
+  border-radius:16px; color:white; overflow-wrap:anywhere;
+  background:url('./merchant-welcome.svg') right 4% center / auto 98% no-repeat, linear-gradient(108deg,#16346d,#3563db);
+}
+.eyebrow { display:flex; gap:8px; align-items:center; color:#d6e6ff; font-size:13px; }
+.welcome-card h1 { margin:10px 0; font-size:26px; }
+.welcome-card p { color:#e8f0ff; font-size:13px; }
+@media(max-width:1100px){ .welcome-card { background-size:32% auto,cover; } }
+@media(max-width:540px){ .welcome-card { padding:22px; min-height:132px; background:linear-gradient(108deg,#16346d,#3563db); } }
 .workspace-section {
   min-width: 0;
   padding: var(--admin-gutter);

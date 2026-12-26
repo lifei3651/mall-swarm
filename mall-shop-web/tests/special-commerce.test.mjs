@@ -127,3 +127,38 @@ test('public, team, and integrated H5 surfaces use controlled route trees and bu
   assert.equal(packageJson.scripts['build:team'].includes('check:team-surface'), true)
   assert.equal(packageJson.scripts['build:integrated'].includes('check:integrated-surface'), true)
 })
+
+test('秒杀页保留选择数量，到开抢与结束时均由服务端重新确认，卸载时清理计时器', async () => {
+  const { runInNewContext } = await import('node:vm')
+  const setup = read('../src/views/FlashSaleView.vue').split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
+  const activity = { id: '11', availableStock: 5, perUserLimit: 3 }
+  const response = [
+    [{ activity, activityState: 'UPCOMING', nextChangeInMillis: 500 }],
+    [{ activity, activityState: 'ACTIVE', nextChangeInMillis: 1500 }],
+    [],
+  ]
+  let timer, dispose, calls = 0
+  const ctx = {
+    useRouter: () => ({}), useCart: () => ({}),
+    listFlashSales: async () => ({ data: response[calls++] }),
+    ref: value => ({ value }), reactive: value => value,
+    onBeforeUnmount: callback => { dispose = callback }, onMounted: callback => callback(),
+    window: {
+      setInterval() {}, clearInterval() {}, clearTimeout() { timer = null },
+      setTimeout(callback) { timer = callback; return 1 },
+    },
+  }
+  runInNewContext(setup + '\nthis.state = { activities, quantities, load }', ctx)
+  await new Promise(resolve => setImmediate(resolve))
+  const { activities, quantities } = ctx.state
+  assert.equal(activities.value[0].activityState, 'UPCOMING')
+  quantities['11'] = 2
+  await timer()
+  assert.equal(activities.value[0].activityState, 'ACTIVE')
+  assert.equal(quantities['11'], 2)
+  await timer()
+  assert.equal(activities.value.length, 0)
+  assert.equal(calls, 3)
+  assert.equal(timer, null)
+  dispose()
+})

@@ -31,25 +31,28 @@
       </el-form>
     </div>
 
+    <el-alert v-if="queryError" :title="queryError" type="warning" :closable="false" show-icon class="search-feedback">
+      <el-button link type="primary" @click="fetchData">重新查询</el-button>
+    </el-alert>
     <el-alert v-if="searchFeedback" :title="searchFeedback" type="warning" :closable="false" show-icon class="search-feedback" />
 
     <!-- 统计卡片 -->
     <div class="stat-cards">
       <el-card class="stat-card">
         <div class="stat-title">总提现</div>
-        <div class="stat-value">¥{{ stats.total }}</div>
+        <div class="stat-value">{{ stats.total == null ? '—' : '¥' + stats.total }}</div>
       </el-card>
       <el-card class="stat-card">
         <div class="stat-title">待审核</div>
-        <div class="stat-value warning">¥{{ stats.pending }}</div>
+        <div class="stat-value warning">{{ stats.pending == null ? '—' : '¥' + stats.pending }}</div>
       </el-card>
       <el-card class="stat-card">
         <div class="stat-title">打款成功</div>
-        <div class="stat-value success">¥{{ stats.success }}</div>
+        <div class="stat-value success">{{ stats.success == null ? '—' : '¥' + stats.success }}</div>
       </el-card>
       <el-card class="stat-card">
         <div class="stat-title">审核拒绝</div>
-        <div class="stat-value danger">¥{{ stats.rejected }}</div>
+        <div class="stat-value danger">{{ stats.rejected == null ? '—' : '¥' + stats.rejected }}</div>
       </el-card>
     </div>
 
@@ -67,9 +70,9 @@
       <el-table-column prop="bankName" label="银行名称" width="120" />
       <el-table-column prop="bankAccount" label="银行账号" width="180" />
       <el-table-column prop="accountName" label="账户姓名" width="100" />
-      <el-table-column prop="statusName" label="提现状态" width="100">
+      <el-table-column prop="statusName" label="提现状态" width="140">
         <template #default="{ row }">
-          <el-tag :type="getStatusType(row.status)">{{ row.statusName }}</el-tag>
+          <el-tag :type="payoutLabel(row)?.type || getStatusType(row.status)">{{ payoutLabel(row)?.text || row.statusName }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column prop="createTime" label="申请时间" width="160" :formatter="formatDateTimeCell" />
@@ -78,7 +81,7 @@
         <template #default="{ row }">
           <el-button type="primary" link @click="handleDetail(row)">详情</el-button>
           <el-button
-            v-if="row.status === 1 && [2, 3].includes(row.withdrawType) && store.hasPermission('finance:manage')"
+            v-if="canRetry(row) && [2, 3].includes(row.withdrawType) && store.hasPermission('finance:manage')"
             type="success"
             link
             :loading="payoutLoadingId === row.id"
@@ -87,7 +90,7 @@
             异常重试打款
           </el-button>
           <el-button
-            v-if="row.status === 2 && [2, 3].includes(row.withdrawType) && store.hasPermission('finance:manage')"
+            v-if="needsCheck(row) && [2, 3].includes(row.withdrawType) && store.hasPermission('finance:manage')"
             type="warning"
             link
             :loading="payoutLoadingId === row.id"
@@ -95,14 +98,14 @@
           >
             核对渠道结果
           </el-button>
-          <el-button v-if="row.status === 1 && offlinePayoutEnabled && store.hasPermission('finance:manage')" type="primary" link :loading="payoutLoadingId === row.id" @click="handleManualPayout(row)">登记线下打款</el-button>
+          <el-button v-if="canRetry(row) && offlinePayoutEnabled && store.hasPermission('finance:manage')" type="primary" link :loading="payoutLoadingId === row.id" @click="handleManualPayout(row)">登记线下打款</el-button>
         </template>
       </el-table-column>
     </el-table>
 
     <!-- 分页 -->
     <div class="pagination-container">
-      <el-pagination
+      <el-pagination v-if="pagination.total > 0"
         v-model:current-page="pagination.page"
         v-model:page-size="pagination.size"
         :page-sizes="[10, 20, 50, 100]"
@@ -124,7 +127,7 @@
         <el-descriptions-item label="收款渠道">{{ detail.bankName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="收款账号">{{ detail.bankAccount || '-' }}</el-descriptions-item>
         <el-descriptions-item label="账户姓名">{{ detail.accountName || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="当前状态"><el-tag :type="getStatusType(detail.status)">{{ detail.statusName }}</el-tag></el-descriptions-item>
+        <el-descriptions-item label="当前状态"><el-tag :type="payoutLabel(detail)?.type || getStatusType(detail.status)">{{ payoutLabel(detail)?.text || detail.statusName }}</el-tag></el-descriptions-item>
         <el-descriptions-item label="审核时间">{{ formatDateTime(detail.auditTime) }}</el-descriptions-item>
         <el-descriptions-item label="审核说明">{{ detail.auditRemark || '-' }}</el-descriptions-item>
         <el-descriptions-item label="打款时间">{{ formatDateTime(detail.payTime) }}</el-descriptions-item>
@@ -135,24 +138,22 @@
 </template>
 
 <script setup>
+import { useFinanceQuery } from '@/views/account/useFinanceQuery'
 import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { confirmManualWithdrawalPay, getWithdrawalSettings, getWithdrawById, getWithdrawStats, listWithdraws, reconcileWithdrawalPayout, startWithdrawalPayout } from '@/api/withdraw'
+import { confirmManualWithdrawalPay, getWithdrawalPayout, getWithdrawalSettings, getWithdrawById, getWithdrawStats, listWithdraws, reconcileWithdrawalPayout, startWithdrawalPayout } from '@/api/withdraw'
 import { useAppStore } from '@/store'
 import { memberSearchFailureMessage, memberSearchEmptyText, validateMemberSearch } from '@/utils/searchFeedback'
 import { useSearchAutoRestore } from '@/utils/searchAutoRestore'
 import { formatDateTime, formatDateTimeCell } from '@/utils/dateTime'
 
-const loading = ref(false)
 const store = useAppStore()
 const route = useRoute()
 const payoutLoadingId = ref(null)
 const offlinePayoutEnabled = ref(false)
 const detailVisible = ref(false)
 const detail = ref({})
-const searchFeedback = ref('')
-const tableEmptyText = ref('暂无提现记录')
 
 // 搜索表单
 const searchForm = ref({
@@ -169,15 +170,13 @@ const pagination = ref({
 })
 
 // 统计数据
-const stats = ref({
-  total: '0.00',
-  pending: '0.00',
-  success: '0.00',
-  rejected: '0.00',
-})
+const stats = ref({})
 
 // 表格数据
 const tableData = ref([])
+const { loading, queryError, searchFeedback, tableEmptyText, runQuery, invalidSearch } = useFinanceQuery(
+  searchForm, pagination, () => { tableData.value = []; stats.value = {} }, (error) => memberSearchFailureMessage(error, searchForm.value.memberKey, '提现记录和统计'),
+)
 const { markSearchApplied: markKeywordSearchApplied } = useSearchAutoRestore(
   () => searchForm.value.memberKey,
   () => handleSearch(),
@@ -191,20 +190,39 @@ const getStatusType = (status) => {
 
 // 搜索
 const handleSearch = () => {
+  pagination.value.page = 1
+  return fetchData()
+}
+
+const fetchData = async () => {
   const validation = validateMemberSearch(searchForm.value.memberKey)
-  if (!validation.valid) {
-    tableData.value = []
-    pagination.value.total = 0
-    searchFeedback.value = validation.message
-    tableEmptyText.value = '请修改搜索内容后重新查询'
-    return
-  }
+  if (!validation.valid) return invalidSearch(validation.message)
   searchForm.value.memberKey = validation.keyword
   markKeywordSearchApplied(validation.keyword)
   searchFeedback.value = ''
   tableEmptyText.value = memberSearchEmptyText(validation.keyword, '提现记录')
-  pagination.value.page = 1
-  fetchData()
+  return runQuery(async () => {
+    const params = buildQueryParams()
+    return Promise.all([
+      listWithdraws({
+        ...params,
+        pageNum: pagination.value.page,
+        pageSize: pagination.value.size,
+      }),
+      getWithdrawStats(params),
+    ])
+  }, ([listRes, statsRes]) => {
+    if (!Array.isArray(listRes.data?.list) || !statsRes.data) throw new Error('提现数据不完整')
+    tableData.value = listRes.data.list
+    pagination.value.total = listRes.data.total ?? tableData.value.length
+    updateStats(statsRes.data)
+    for (const row of tableData.value) {
+      // 已终结状态和其他操作人重新发起的打款，以新列表为准。
+      if (![1, 2].includes(row.status) || (row.status === 2 && payoutStates.value[row.id] === 'FAILED')) {
+        delete payoutStates.value[row.id]
+      }
+    }
+  })
 }
 
 // 重置
@@ -225,36 +243,72 @@ const handleDetail = async (row) => {
   detailVisible.value = true
 }
 
-const handleStartPayout = async (row) => {
-  try {
-    await ElMessageBox.confirm(
-      `这笔提现在自动打款时未完成，将通过${row.withdrawTypeName}官方渠道重新处理 ¥${row.withdrawAmount}。系统只在官方结果核对通过后记为成功。`,
-      '异常重试打款',
-      { type: 'warning', confirmButtonText: '确认重试', cancelButtonText: '返回核对' },
-    )
-    payoutLoadingId.value = row.id
-    const result = (await startWithdrawalPayout(row.id)).data || {}
-    ElMessage.success(result.state === 'SUCCESS' ? '官方渠道已核验打款成功' : '渠道已受理，等待最终结果')
-    await fetchData()
-  } catch (e) {
-    // 取消
-  } finally {
-    payoutLoadingId.value = null
-  }
+// 渠道明确失败会回到审核通过。未知或处理中的回执只能核对，不能再次出款。
+const payoutStates = ref({})
+const payoutLabels = {
+  SUCCESS: { text: '打款成功', type: 'success' },
+  FAILED: { text: '打款失败', type: 'danger' },
+  PROCESSING: { text: '打款处理中', type: 'info' },
+  WAIT_USER_CONFIRM: { text: '待用户确认', type: 'info' },
+  UNKNOWN: { text: '结果待核对', type: 'warning' },
+}
+const payoutLabel = (row) => [1, 2].includes(row.status) ? payoutLabels[payoutStates.value[row.id]] : null
+const canRetry = (row) => row.status === 1 && (!payoutStates.value[row.id] || payoutStates.value[row.id] === 'FAILED')
+const needsCheck = (row) => row.status === 2 || (row.status === 1 && !canRetry(row) && payoutStates.value[row.id] !== 'SUCCESS')
+const showPayout = (id, result) => {
+  const state = Object.hasOwn(payoutLabels, result?.state) ? result.state : 'UNKNOWN'
+  payoutStates.value[id] = state
+  if (state === 'SUCCESS') ElMessage.success('官方渠道已核验打款成功')
+  else if (state === 'FAILED') ElMessage.error('渠道已确认打款失败，请核对失败原因后重试')
+  else if (state === 'PROCESSING') ElMessage.info('渠道处理中，请稍后核对原流水')
+  else if (state === 'WAIT_USER_CONFIRM') ElMessage.info('等待用户确认收款，请勿重复打款')
+  else ElMessage.warning('打款结果未知，请核对原流水，勿重复打款')
 }
 
-const handleReconcilePayout = async (row) => {
+const runPayout = async (row, start) => {
+  if (payoutLoadingId.value !== null || !store.hasPermission('finance:manage')) return
+  if (start && !canRetry(row)) return
   payoutLoadingId.value = row.id
   try {
-    const result = (await reconcileWithdrawalPayout(row.id)).data || {}
-    ElMessage.success(result.state === 'SUCCESS' ? '官方渠道已核验打款成功' : '已核对，当前仍未取得最终成功结果')
+    if (start) {
+      try {
+        await ElMessageBox.confirm(
+          `这笔提现在自动打款时未完成，将通过${row.withdrawTypeName}官方渠道重新处理 ¥${row.withdrawAmount}。系统只在官方结果核对通过后记为成功。`,
+          '异常重试打款',
+          { type: 'warning', confirmButtonText: '确认重试', cancelButtonText: '返回核对' },
+        )
+      } catch { return }
+    }
+    let result
+    try {
+      result = (await (start ? startWithdrawalPayout(row.id) : reconcileWithdrawalPayout(row.id))).data
+    } catch (error) {
+      if (error?.isAdminStepUpCancelled) return
+      // 未收到回执时只读取原记录，不自动重发。
+      try {
+        result = (await getWithdrawalPayout(row.id)).data
+      } catch (lookupError) {
+        // 未发起和查不到结果是两种情况。只有服务端明确确认未发起，才按最新审核状态恢复入口。
+        if (row.status === 1 && lookupError?.message === '尚未发起渠道打款') {
+          delete payoutStates.value[row.id]
+          ElMessage.warning('尚未发起渠道打款，请核对提现方式与打款配置')
+          await fetchData()
+          return
+        }
+        result = null
+      }
+    }
+    showPayout(row.id, result)
     await fetchData()
   } finally {
     payoutLoadingId.value = null
   }
 }
+const handleStartPayout = (row) => runPayout(row, true)
+const handleReconcilePayout = (row) => runPayout(row, false)
 
 const handleManualPayout = async (row) => {
+  if (payoutLoadingId.value !== null || !canRetry(row) || !offlinePayoutEnabled.value || !store.hasPermission('finance:manage')) return
   let payNo = ''
   try {
     const result = await ElMessageBox.prompt(
@@ -275,6 +329,7 @@ const handleManualPayout = async (row) => {
 // 分页大小变化
 const handleSizeChange = (size) => {
   pagination.value.size = size
+  pagination.value.page = 1
   fetchData()
 }
 
@@ -282,34 +337,6 @@ const handleSizeChange = (size) => {
 const handleCurrentChange = (page) => {
   pagination.value.page = page
   fetchData()
-}
-
-// 获取数据
-const fetchData = async () => {
-  loading.value = true
-  try {
-    const params = buildQueryParams()
-    const [listRes, statsRes] = await Promise.all([
-      listWithdraws({
-        ...params,
-        pageNum: pagination.value.page,
-        pageSize: pagination.value.size,
-      }),
-      getWithdrawStats(params),
-    ])
-    tableData.value = listRes.data?.list || []
-    pagination.value.total = listRes.data?.total || 0
-    updateStats(statsRes.data || {})
-  } catch (error) {
-    tableData.value = []
-    pagination.value.total = 0
-    updateStats({})
-    if (searchForm.value.memberKey) {
-      searchFeedback.value = memberSearchFailureMessage(error, searchForm.value.memberKey, '提现记录')
-    }
-  } finally {
-    loading.value = false
-  }
 }
 
 const buildQueryParams = () => {
@@ -336,7 +363,7 @@ const formatDate = (date) => {
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
 }
 
-const formatAmount = (value) => Number(value || 0).toFixed(2)
+const formatAmount = (value) => value == null ? null : Number(value).toFixed(2)
 
 onMounted(async () => {
   if (store.hasPermission('finance:manage')) {

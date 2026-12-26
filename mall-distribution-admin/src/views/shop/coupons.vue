@@ -4,14 +4,17 @@
     <el-alert v-if="!couponEnabled && modeLoaded" title="本商城已关闭优惠券模块；可查询历史券、暂停发行中的券，但不能新建或重新发行。" type="info" :closable="false" show-icon />
     <el-alert title="优惠券会影响商家结算与团队奖金。每次保存和发行前需确认承担比例、奖金及退款规则。" type="warning" :closable="false" show-icon />
     <p v-if="!canWrite" class="hint">配置需要商城配置、财务管理和奖金配置三项权限；商家账号不能发行平台优惠券。</p>
-    <p v-if="error" role="alert">{{ error }} <el-button link @click="load">重试</el-button></p>
+    <p v-if="error || configError" role="alert">{{ [configError, error].filter(Boolean).join("，") }} <el-button link :disabled="loading || configLoading" @click="reload">重试</el-button></p>
     <el-table :data="rows" v-loading="loading" class="coupon-table">
       <el-table-column label="优惠券" min-width="210"><template #default="{row}"><strong>{{row.title}}</strong><div class="hint">¥{{row.amount}} · 满 ¥{{row.minimumAmount}} 可用</div></template></el-table-column>
       <el-table-column label="适用范围" min-width="200"><template #default="{row}">{{row.merchantName}}<div class="hint">{{row.scopeType === 'ALL' ? '该归属全部商品' : '指定商品'}}</div></template></el-table-column>
       <el-table-column label="承担与奖金" min-width="210"><template #default="{row}">平台 {{100-row.merchantPercent}}% / 商家 {{row.merchantPercent}}%<div class="hint">奖金按{{row.bonusBasis === 'NET' ? '优惠后' : '优惠前'}}商品金额</div></template></el-table-column>
       <el-table-column label="已领 / 总量" width="120"><template #default="{row}">{{row.issuedCount}} / {{row.totalCount}}</template></el-table-column>
       <el-table-column label="使用期限" min-width="190"><template #default="{row}">{{time(row.startsAt)}}<div class="hint">至 {{time(row.endsAt)}}</div></template></el-table-column>
-      <el-table-column label="状态" width="90"><template #default="{row}">{{stateLabel[row.status] || row.status}}</template></el-table-column>
+      <el-table-column label="发行 / 领取状态" min-width="155"><template #default="{row}">
+        {{stateLabel[row.status] || row.status}}
+        <div class="hint" v-if="row.status==='PUBLISHED'">{{claimState(row)}}</div>
+      </template></el-table-column>
       <el-table-column label="操作" width="160" fixed="right"><template #default="{row}"><el-button link @click="edit(row)">{{row.status === 'DRAFT' && canWrite && couponEnabled ? '编辑' : '详情'}}</el-button><el-button v-if="canWrite && (couponEnabled || row.status === 'PUBLISHED')" link type="primary" :disabled="busy" @click="status(row)">{{row.status === 'PUBLISHED' ? '暂停领取' : '发行'}}</el-button></template></el-table-column>
     </el-table>
     <el-pagination class="pagination-container" layout="total, prev, pager, next" :total="total" :page-size="20" v-model:current-page="page" @current-change="load" />
@@ -42,7 +45,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { useAppStore } from '@/store'
 import { listCoupons, couponProducts, couponMerchants, saveCoupon, changeCouponStatus } from '@/api/coupons'
@@ -52,7 +55,22 @@ const canWrite=computed(()=>!store.userInfo?.merchantId && ['config:shop','finan
 const couponEnabled=ref(false),modeLoaded=ref(false)
 const rows=ref([]),total=ref(0),page=ref(1),loading=ref(false),busy=ref(false),error=ref(''),formError=ref('')
 const visible=ref(false),readonly=ref(false),form=ref({}),owner=ref('PLATFORM'),funding=ref(''),merchants=ref([]),products=ref([]),productsLoading=ref(false)
-const stateLabel={DRAFT:'草稿',PUBLISHED:'领取中',PAUSED:'已暂停'}
+const stateLabel={DRAFT:'草稿',PUBLISHED:'已发布',PAUSED:'已暂停'}
+const now = ref(Date.now()), modes = ref({}), configError = ref(''), configLoading = ref(false)
+let timer
+function claimState(row) {
+  const end = Date.parse(String(row.endsAt).replace(' ', 'T'))
+  const start = Date.parse(String(row.startsAt).replace(' ', 'T'))
+  if (end <= now.value) return '已过期'
+  if (Number(row.issuedCount) >= Number(row.totalCount)) return '已领完'
+  if (!modeLoaded.value) return canWrite.value ? '领取状态待核实' : ''
+  if (!couponEnabled.value) return '优惠券模块已关闭'
+  if (row.merchantId && Number(modes.value.multiMerchantEnabled) === 0) return '商户券暂停领取'
+  const types = parse(row.businessTypesJson)
+  if (types.includes('REPURCHASE') && !types.includes('NORMAL') && Number(modes.value.repurchaseMallEnabled) !== 1) return '复购区已关闭'
+  // startsAt 只控制使用时间，提前领券的现有规则保持不变。
+  return start > now.value ? '可领取，未到使用时间' : '领取中'
+}
 const time=v=>String(v||'').replace('T',' ').slice(0,16)
 const parse=v=>{try{return JSON.parse(v||'[]')}catch{return []}}
 let searchVersion=0,loadVersion=0
@@ -80,7 +98,42 @@ async function save(){
   try{await ElMessageBox.confirm(impact(payload),'核对结算与团队奖金影响',{confirmButtonText:'确认并保存',cancelButtonText:'返回修改',type:'warning',customClass:'coupon-impact-confirm'});await saveCoupon(payload.id,payload);visible.value=false;await load()}catch(e){if(e!=='cancel'&&e!=='close')formError.value=e.message||'保存失败，请刷新后重试'}finally{busy.value=false}
 }
 async function status(row){if(busy.value||!canWrite.value)return;busy.value=true;const snapshot=JSON.parse(JSON.stringify(row));try{const next=snapshot.status==='PUBLISHED'?'PAUSED':'PUBLISHED';await ElMessageBox.confirm(`${impact(snapshot)}\n${next==='PAUSED'?'本次暂停新领取，已领取的优惠券保持原规则。':'本次将开放领取。'}`,'确认优惠券状态变更',{type:'warning',confirmButtonText:'确认',cancelButtonText:'取消',customClass:'coupon-impact-confirm'});await changeCouponStatus(snapshot.id,{status:next,version:snapshot.version,impactConfirmed:true});await load()}catch(e){if(e!=='cancel'&&e!=='close')error.value=e.message||'状态修改失败'}finally{busy.value=false}}
-onMounted(async()=>{load();if(canWrite.value){try{const r=await getTenantBusinessModes(1);couponEnabled.value=Number(r.data?.couponEnabled)===1;modeLoaded.value=true}catch(e){error.value=e.message||'优惠券模块状态读取失败'}}try{let p=1;do{const r=await couponMerchants({pageNum:p,pageSize:100});merchants.value.push(...(r.data?.list||[]));if(p>=Number(r.data?.totalPage||1))break;p++}while(p<=20)}catch(e){error.value=e.message||'商家列表读取失败'}})
+async function loadModes() {
+  if (!canWrite.value) return
+  const res = await getTenantBusinessModes(1)
+  if (res.data?.couponEnabled == null) throw new Error('优惠券模块状态读取失败')
+  modes.value = res.data
+  couponEnabled.value = Number(res.data.couponEnabled) === 1
+  modeLoaded.value = true
+}
+async function loadMerchants() {
+  const items = []
+  for (let pageNum = 1; pageNum <= 20; pageNum++) {
+    const res = await couponMerchants({ pageNum, pageSize: 100 })
+    items.push(...(res.data?.list || []))
+    if (pageNum >= Number(res.data?.totalPage || 1)) break
+  }
+  merchants.value = items
+}
+async function reload() {
+  if (configLoading.value) return
+  configLoading.value = true
+  configError.value = ''
+  couponEnabled.value = false
+  modeLoaded.value = false
+  now.value = Date.now()
+  try {
+    const [mode, merchant] = await Promise.allSettled([loadModes(), loadMerchants(), load()])
+    configError.value = [
+      mode.status === 'rejected' && (mode.reason?.message || '优惠券模块状态读取失败'),
+      merchant.status === 'rejected' && (merchant.reason?.message || '商家列表读取失败'),
+    ].filter(Boolean).join('，')
+  } finally {
+    configLoading.value = false
+  }
+}
+onMounted(() => { reload(); timer = window.setInterval(() => { now.value = Date.now() }, 1000) })
+onBeforeUnmount(() => window.clearInterval(timer))
 </script>
 <style scoped>
 .coupon-table{margin-top:20px}.hint{font-size:13px;line-height:1.7;color:var(--el-text-color-secondary)}.coupon-field-hint{margin:-12px 0 16px}.form-error{color:var(--el-color-danger)}.form-pair{display:grid;grid-template-columns:1fr 1fr;gap:20px}.coupon-form :deep(.el-select),.coupon-form :deep(.el-input-number),.coupon-form :deep(.el-date-editor){width:100%}.coupon-form{margin-top:10px}@media(max-width:600px){.form-pair{grid-template-columns:1fr;gap:0}}

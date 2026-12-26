@@ -11,17 +11,17 @@ html, body, #app {
 }
 
 html:root {
-  --admin-primary: #315cdd;
+  --admin-primary: #315eea;
   --admin-primary-soft: #edf2ff;
-  --admin-text: #182534;
+  --admin-text: #17233c;
   --admin-muted: #5c6b80;
-  --admin-border: #e1e7ef;
+  --admin-border: #e1e7f2;
   --admin-surface: #fff;
-  --admin-bg: #f4f6f9;
+  --admin-bg: #f4f6fa;
   --admin-subtle: #f7f9fc;
-  --admin-radius: 12px;
-  --admin-panel-shadow: 0 2px 4px rgb(27 48 84 / 3%);
-  --admin-gutter: clamp(16px, 1.65vw, 28px);
+  --admin-radius: 14px;
+  --admin-panel-shadow: 0 2px 6px rgb(27 48 84 / 2%);
+  --admin-gutter: clamp(16px, 1.8vw, 26px);
 
   // 提高优先级，异步加载的组件库样式不再重置色阶。
   --el-bg-color-page: var(--admin-bg);
@@ -85,7 +85,7 @@ html .el-alert {
 .el-alert.el-alert--warning.is-light { color: #8a4b0a; background: #fff7e8; }
 .el-tag.is-plain, .el-tag.el-tag--light { border-radius: 5px; font-weight: 500; }
 html .el-table {
-  --el-table-header-bg-color: #f4f7fb;
+  --el-table-header-bg-color: #f5f7fc;
   --el-table-header-text-color: #50617a;
   --el-table-row-hover-bg-color: #f1f6ff;
   --el-table-border-color: #e8edf4;
@@ -101,7 +101,19 @@ html .el-table {
 .el-table .el-table__body td.el-table__cell { padding: 13px 0; }
 .el-table.el-table--small .el-table__body td.el-table__cell { padding: 8px 0; }
 .el-table .el-table__empty-text { line-height: 1.6; padding: 40px 0; color: var(--admin-muted); }
-.el-table .el-button.is-link { font-weight: 500; }
+.el-table .el-button.is-link { font-weight: 550; }
+.el-table .el-table-fixed-column--right.is-first-column::before { box-shadow: -5px 0 10px -6px rgb(24 42 83 / 15%); }
+.el-table .el-tag.el-tag--light { border-color: transparent; font-size:12px; padding:0 8px; }
+.layout-content .el-tabs { --el-tabs-header-height:44px; }
+.layout-content .el-tabs__nav-wrap:not(.is-scrollable) .el-tabs__item { padding-inline:14px; }
+.layout-content .el-tabs__item.is-top:nth-child(2) { padding-left:0; }
+.layout-content .el-button + .el-button { margin-left:10px; }
+.layout-content .el-form-item .el-button.is-link { margin-left:4px; }
+.layout-content .el-pagination.is-background :is(.btn-next,.btn-prev,.number) { border-radius:7px; }
+.layout-content .el-pagination.is-background .number:not(.is-active) { background:white; border:1px solid var(--admin-border); }
+.el-drawer__body { overscroll-behavior:contain; }
+.el-drawer__footer { background:white; }
+.el-overlay .el-dialog { border:1px solid var(--admin-border); box-shadow:0 22px 72px #07142d2b; }
 .el-table .el-scrollbar__bar.is-horizontal { height: 9px; }
 .el-pagination.is-background .el-pager li { font-weight: 500; }
 .el-pagination { flex-wrap: wrap; gap: 10px 0; }

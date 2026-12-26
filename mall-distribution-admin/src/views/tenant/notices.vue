@@ -3,18 +3,21 @@
     <section class="page-head">
       <div>
         <h2>商城公告</h2>
-        <p>发布商城通知、活动消息和物流提醒，启用后会同步展示在客户首页和公告中心。</p>
+        <p>启用且在有效期内的公告可在公告中心查看。首页还需在商城装修中开启公告展示。</p>
       </div>
       <el-button type="primary" @click="openCreate">新增公告</el-button>
     </section>
 
     <section class="filter-card">
       <el-segmented v-model="statusFilter" :options="statusOptions" @change="loadNotices" />
-      <span class="notice-count">共 {{ rows.length }} 条公告</span>
+      <span v-if="!loading && !loadError" class="notice-count">共 {{ rows.length }} 条公告</span>
     </section>
 
     <el-card shadow="never" class="list-card">
-      <el-table v-loading="loading" :data="rows" row-key="id">
+      <el-alert v-if="loadError" type="warning" :closable="false" :title="loadError">
+        <el-button type="primary" link @click="loadNotices">重新读取</el-button>
+      </el-alert>
+      <el-table v-else v-loading="loading" :data="rows" row-key="id" empty-text="当前条件下暂无公告">
         <el-table-column label="公告内容" min-width="320">
           <template #default="{ row }">
             <div class="notice-content">
@@ -32,11 +35,21 @@
         <el-table-column label="更新时间" width="180">
           <template #default="{ row }">{{ formatDateTime(row.updateTime || row.createTime) }}</template>
         </el-table-column>
-        <el-table-column label="展示状态" width="110">
+        <el-table-column label="有效期" width="196">
+          <template #default="{ row }">
+            <template v-if="row.startTime || row.endTime">
+              <div>{{ row.startTime ? formatDateTime(row.startTime) + ' 起' : '不限开始时间' }}</div>
+              <div>{{ row.endTime ? formatDateTime(row.endTime) + ' 止' : '不限结束时间' }}</div>
+            </template>
+            <span v-else>不限</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="启用状态" width="110">
           <template #default="{ row }">
             <el-switch
               :model-value="Number(row.status) === 1"
               :loading="statusUpdatingId === row.id"
+              :disabled="statusUpdatingId !== null"
               @change="(enabled) => changeStatus(row, enabled)"
             />
           </template>
@@ -48,7 +61,6 @@
           </template>
         </el-table-column>
       </el-table>
-      <el-empty v-if="!loading && !rows.length" description="暂无公告，点击右上角新增公告" />
     </el-card>
 
     <el-dialog v-model="dialogVisible" :title="form.id ? '编辑公告' : '新增公告'" width="660px" destroy-on-close>
@@ -81,8 +93,8 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="展示状态">
-              <el-switch v-model="form.status" :active-value="1" :inactive-value="0" active-text="展示" inactive-text="隐藏" />
+            <el-form-item label="启用状态">
+              <el-switch v-model="form.status" :active-value="1" :inactive-value="0" active-text="启用" inactive-text="隐藏" />
             </el-form-item>
           </el-col>
         </el-row>
@@ -108,6 +120,8 @@ import {
 import { formatDateTime } from '@/utils/dateTime'
 
 const loading = ref(false)
+const loadError = ref('')
+let loadVersion = 0
 const saving = ref(false)
 const statusUpdatingId = ref(null)
 const rows = ref([])
@@ -118,7 +132,7 @@ const form = ref({})
 
 const statusOptions = [
   { label: '全部', value: 'all' },
-  { label: '展示中', value: '1' },
+  { label: '已启用', value: '1' },
   { label: '已隐藏', value: '0' },
 ]
 const rules = {
@@ -135,19 +149,26 @@ const noticeTypeMeta = (value) => ({
 }[Number(value)] || { label: '商城通知', tag: '' })
 
 const loadNotices = async () => {
+  const request = ++loadVersion
   loading.value = true
+  rows.value = []
+  loadError.value = ''
   try {
     const params = {}
     if (statusFilter.value !== 'all') params.status = Number(statusFilter.value)
     const result = await listShopNotices(params)
-    rows.value = (result.data || []).map((item) => ({
+    if (request !== loadVersion) return
+    if (!Array.isArray(result.data)) throw new Error('公告数据格式异常')
+    rows.value = result.data.map((item) => ({
       ...item,
       noticeType: Number(item.noticeType || 1),
       sort: Number(item.sort || 0),
       status: Number(item.status || 0),
     }))
+  } catch {
+    if (request === loadVersion) loadError.value = '公告列表未获取，请重新读取'
   } finally {
-    loading.value = false
+    if (request === loadVersion) loading.value = false
   }
 }
 
@@ -162,10 +183,11 @@ const openEdit = (row) => {
 }
 
 const submit = async () => {
-  const valid = await formRef.value?.validate().catch(() => false)
-  if (valid === false) return
+  if (saving.value) return
   saving.value = true
   try {
+    const valid = await formRef.value?.validate().catch(() => false)
+    if (!valid) return
     const payload = {
       ...form.value,
       title: form.value.title.trim(),
@@ -173,21 +195,27 @@ const submit = async () => {
     }
     if (payload.id) await updateShopNotice(payload.id, payload)
     else await createShopNotice(payload)
-    ElMessage.success(payload.id ? '公告修改成功' : '公告发布成功')
+    ElMessage.success('公告已保存')
     dialogVisible.value = false
     await loadNotices()
+  } catch {
+    ElMessage.warning('未确认保存结果，请核对公告列表后再操作')
   } finally {
     saving.value = false
   }
 }
 
 const changeStatus = async (row, enabled) => {
+  if (statusUpdatingId.value !== null) return
   statusUpdatingId.value = row.id
   try {
-    await updateShopNoticeStatus(row.id, enabled ? 1 : 0)
-    ElMessage.success(enabled ? '公告已展示' : '公告已隐藏')
-    await loadNotices()
+    const result = await updateShopNoticeStatus(row.id, enabled ? 1 : 0)
+    if (result.data === true) ElMessage.success(enabled ? '公告已启用' : '公告已隐藏')
+    else ElMessage.warning('公告状态未更新，请核对列表')
+  } catch {
+    ElMessage.warning('未确认状态变更结果，请核对公告列表')
   } finally {
+    await loadNotices()
     statusUpdatingId.value = null
   }
 }
@@ -202,8 +230,13 @@ const removeNotice = async (row) => {
   } catch {
     return
   }
-  await deleteShopNotice(row.id)
-  ElMessage.success('公告已删除')
+  try {
+    const result = await deleteShopNotice(row.id)
+    if (result.data === true) ElMessage.success('公告已删除')
+    else ElMessage.warning('公告未删除，请核对列表')
+  } catch {
+    ElMessage.warning('未确认删除结果，请核对公告列表')
+  }
   await loadNotices()
 }
 

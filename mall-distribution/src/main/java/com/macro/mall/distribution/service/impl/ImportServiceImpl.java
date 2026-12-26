@@ -86,6 +86,7 @@ public class ImportServiceImpl implements ImportService {
         // 创建导入批次
         DmsImportBatch batch = new DmsImportBatch();
         batch.setBatchNo(resolveBatchNo(requestedBatchNo));
+        batch.setRemark(ImportTransactionHelper.memberScope());
         batch.setBatchName("代理导入-" + System.currentTimeMillis());
         batch.setImportType(ImportTypeEnum.AGENT.getValue());
         batch.setTotalCount(agentList.size());
@@ -177,6 +178,7 @@ public class ImportServiceImpl implements ImportService {
         // 创建导入批次
         DmsImportBatch batch = new DmsImportBatch();
         batch.setBatchNo(resolveBatchNo(requestedBatchNo));
+        batch.setRemark(ImportTransactionHelper.historyScope());
         batch.setBatchName("订单导入-" + System.currentTimeMillis());
         batch.setImportType(ImportTypeEnum.ORDER.getValue());
         batch.setTotalCount(orderList.size());
@@ -197,41 +199,32 @@ public class ImportServiceImpl implements ImportService {
             DmsImportDetail detail = new DmsImportDetail();
             detail.setBatchId(batch.getId());
             detail.setBatchNo(batch.getBatchNo());
-            detail.setRowNum(i + 1);
+            int row = orderDTO != null && orderDTO.getFileRow() != null ? orderDTO.getFileRow() : i + 1;
+            detail.setRowNum(row);
             try {
-                detail.setRawData(objectMapper.writeValueAsString(orderDTO));
-            } catch (Exception e) {
-                detail.setRawData("{}");
-            }
-            detail.setStatus(0); // 待处理
-
-            try {
+                if (orderDTO != null && orderDTO.getParseError() != null) Asserts.fail(orderDTO.getParseError());
                 validateRow(orderDTO);
-                // 使用独立事务处理每条记录，避免单条失败导致整个批次回滚
-                Long orderId = importTransactionHelper.processOrderImport(orderDTO);
-                detail.setStatus(1);
-                detail.setTargetId(orderId);
-
-                successCount++;
-                log.info("导入订单成功: row={}, orderNo={}", i + 1, orderDTO.getOrderNo());
+                orderDTO.setOrderNo(orderDTO.getOrderNo().trim());
+                orderDTO.setOrderAmount(orderDTO.getOrderAmount().setScale(2));
+                detail.setRawData(objectMapper.writeValueAsString(orderDTO));
+                if (importTransactionHelper.processOrderImport(orderDTO, detail)) successCount++;
             } catch (Exception e) {
-                detail.setStatus(2); // 失败
+                detail.setStatus(2);
+                detail.setTargetId(null);
                 String safeError = safeRowError(e);
                 detail.setErrorMsg(safeError);
                 failCount++;
-                errorMessages.add("第" + (i + 1) + "行: " + safeError);
-
-                log.error("导入订单失败: row={}", i + 1, e);
+                errorMessages.add("第" + row + "行: " + safeError);
+                detailDao.insert(detail);
+                log.warn("历史订单未导入: row={}, type={}", row, e.getClass().getSimpleName());
             }
-
-            detailDao.insert(detail);
             batchDao.updateCounts(batch.getId(), successCount, failCount);
         }
 
         // 更新批次统计
         batch.setSuccessCount(successCount);
         batch.setFailCount(failCount);
-        batch.setStatus(2); // 处理完成
+        batch.setStatus(failCount == orderList.size() ? 3 : 2);
         batchDao.update(batch);
 
         // 构建返回结果
@@ -247,7 +240,7 @@ public class ImportServiceImpl implements ImportService {
     @Override
     public ImportResultVO getImportResult(String batchNo) {
         DmsImportBatch batch = batchDao.selectByBatchNo(batchNo);
-        if (batch == null) {
+        if (batch == null || !ImportTransactionHelper.canReadBatch(batch.getRemark())) {
             return null;
         }
 
@@ -325,26 +318,24 @@ public class ImportServiceImpl implements ImportService {
     private List<ImportOrderDTO> parseOrderFile(MultipartFile file) {
         List<List<String>> rows = readRows(file);
         List<ImportOrderDTO> result = new ArrayList<>();
-        for (List<String> row : rows) {
-            if (isBlankRow(row)) {
-                continue;
-            }
+        for (int i = 0; i < rows.size(); i++) {
+            List<String> row = rows.get(i);
+            if (isBlankRow(row)) continue;
             ImportOrderDTO dto = new ImportOrderDTO();
+            dto.setFileRow(i + 2);
             dto.setOrderNo(get(row, 0));
-            dto.setOrderAmount(parseDecimal(get(row, 1)));
-            dto.setOrderTime(parseDateTime(get(row, 2)));
             dto.setOwnerAgentCode(get(row, 3));
             dto.setProductName(get(row, 4));
-            dto.setQuantity(parseInteger(get(row, 5)));
             dto.setRemark(get(row, 6));
-            if (dto.getOrderNo() == null || dto.getOrderNo().isBlank()) {
-                Asserts.fail("订单编号不能为空");
-            }
-            if (dto.getOrderAmount() == null || dto.getOrderAmount().compareTo(BigDecimal.ZERO) <= 0) {
-                Asserts.fail("订单金额必须大于0");
-            }
-            if (dto.getOwnerAgentCode() == null || dto.getOwnerAgentCode().isBlank()) {
-                Asserts.fail("订单归属登录账号不能为空");
+            try {
+                dto.setOrderAmount(parseDecimal(get(row, 1)));
+                dto.setQuantity(parseInteger(get(row, 5)));
+                dto.setOrderTime(parseDateTime(get(row, 2)));
+                if (dto.getOrderTime() == null) dto.setParseError("下单时间不能为空");
+            } catch (NumberFormatException ex) {
+                dto.setParseError("订单金额或商品数量格式不正确，件数须为正整数");
+            } catch (java.time.format.DateTimeParseException ex) {
+                dto.setParseError("下单时间格式应为 yyyy-MM-dd HH:mm:ss");
             }
             result.add(dto);
         }
@@ -365,6 +356,7 @@ public class ImportServiceImpl implements ImportService {
                 for (int i = 1; i <= sheet.getLastRowNum(); i++) {
                     Row row = sheet.getRow(i);
                     if (row == null) {
+                        rows.add(List.of());
                         continue;
                     }
                     List<String> values = new ArrayList<>();
@@ -462,9 +454,9 @@ public class ImportServiceImpl implements ImportService {
             return null;
         }
         List<DateTimeFormatter> formatters = List.of(
-                DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"),
-                DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm:ss"),
-                DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
+                DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss").withResolverStyle(java.time.format.ResolverStyle.STRICT),
+                DateTimeFormatter.ofPattern("uuuu/MM/dd HH:mm:ss").withResolverStyle(java.time.format.ResolverStyle.STRICT),
+                DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss").withResolverStyle(java.time.format.ResolverStyle.STRICT)
         );
         for (DateTimeFormatter formatter : formatters) {
             try {
@@ -499,7 +491,9 @@ public class ImportServiceImpl implements ImportService {
         int successCount = batch.getSuccessCount() == null ? 0 : batch.getSuccessCount();
         int failCount = batch.getFailCount() == null ? 0 : batch.getFailCount();
         int totalCount = batch.getTotalCount() == null ? 0 : batch.getTotalCount();
-        int processedCount = successCount + failCount;
+        int skipped = ImportTypeEnum.ORDER.equals(importType) ? detailDao.countSkipped(batch.getId()) : 0;
+        result.setSkippedCount(skipped);
+        int processedCount = successCount + failCount + skipped;
         result.setTotalCount(totalCount);
         result.setSuccessCount(successCount);
         result.setFailCount(failCount);
@@ -507,6 +501,10 @@ public class ImportServiceImpl implements ImportService {
         result.setProgressPercent(totalCount == 0 ? 100 : Math.min(100, processedCount * 100 / totalCount));
         result.setStatus(batch.getStatus());
         result.setStatusName(getStatusName(batch.getStatus()));
+        if (ImportTypeEnum.ORDER.equals(importType) && Integer.valueOf(2).equals(batch.getStatus())) {
+            if (failCount > 0) result.setStatusName("部分失败");
+            else if (skipped == totalCount) result.setStatusName("全部重复，已跳过");
+        }
         result.setErrorFileUrl(batch.getErrorFileUrl());
         result.setOperatorName(batch.getOperatorName());
         result.setCreateTime(batch.getCreateTime());

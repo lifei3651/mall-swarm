@@ -2,21 +2,20 @@
   <div class="page-container">
     <el-card>
       <template #header>
-        <span>批量导入订单</span>
+        <span>历史订单导入</span>
       </template>
 
       <!-- 导入说明 -->
       <el-alert
-        title="导入说明"
+        title="仅导入历史业绩，按已有规则计奖。不会生成商城订单或实际收款。"
         type="info"
         :closable="false"
         style="margin-bottom: 20px"
       >
         <template #default>
-          <p>1. 请按照模板格式准备Excel文件</p>
-          <p>2. 必填字段：订单编号、订单金额、下单时间、订单归属登录账号</p>
-          <p>3. 选填字段：商品名称、商品数量、备注</p>
-          <p>4. 导入后系统会自动计算佣金并记录业绩</p>
+          <p>必填项为订单编号、订单金额、下单时间、订单归属登录账号、商品数量。商品名称和备注可留空。</p>
+          <p>下单时间请按 2025-05-06 08:00:00 填写，金额最多两位小数，数量为正整数。</p>
+          <p>相同历史单号、内容一致将跳过。内容冲突或旧记录无法确认时，请先核对。只需修正失败行后重传。</p>
         </template>
       </el-alert>
 
@@ -37,6 +36,8 @@
         :limit="1"
         :on-exceed="handleExceed"
         :on-change="handleChange"
+        :on-remove="clearSelection"
+        :disabled="loading"
         accept=".xlsx,.xls,.csv"
       >
         <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
@@ -45,14 +46,14 @@
         </div>
         <template #tip>
           <div class="el-upload__tip">
-            只能上传 .xlsx / .xls / .csv 文件，且不超过 10MB
+            支持 .xlsx、.xls、UTF-8 编码的 .csv，最多 5MB、5000 行。
           </div>
         </template>
       </el-upload>
 
       <!-- 操作按钮 -->
       <div class="action-section">
-        <el-button type="success" @click="handleImport" :loading="loading" :disabled="!file">
+        <el-button type="primary" @click="handleImport" :loading="loading" :disabled="!file">
           <el-icon><Upload /></el-icon>
           开始导入
         </el-button>
@@ -64,7 +65,7 @@
           <span>{{ processedCount }} / {{ importResult?.totalCount || 0 }} 条</span>
         </div>
         <el-progress :percentage="progressPercentage" :status="progressStatus" :stroke-width="18" text-inside />
-        <div v-if="loading" class="progress-tip">页面会自动刷新成功、失败和总进度，请勿重复提交。</div>
+        <div v-if="loading" class="progress-tip">页面会自动刷新成功、跳过、失败和总进度，请勿重复提交。</div>
       </div>
 
       <!-- 导入结果 -->
@@ -77,6 +78,8 @@
           <el-descriptions-item label="成功数">
             <span style="color: #67c23a">{{ importResult.successCount }}</span>
           </el-descriptions-item>
+          <el-descriptions-item label="重复跳过">{{ importResult.skippedCount || 0 }}</el-descriptions-item>
+          <el-descriptions-item label="状态">{{ importResult.statusName }}</el-descriptions-item>
           <el-descriptions-item label="失败数">
             <span style="color: #f56c6c">{{ importResult.failCount }}</span>
           </el-descriptions-item>
@@ -113,6 +116,7 @@ const loading = ref(false)
 const file = ref(null)
 const importResult = ref(null)
 let progressTimer = null
+let activeBatch = null
 
 const processedCount = computed(() => importResult.value?.processedCount
   ?? ((importResult.value?.successCount || 0) + (importResult.value?.failCount || 0)))
@@ -123,12 +127,13 @@ const progressStatus = computed(() => !loading.value && (importResult.value?.fai
 const stopPolling = () => {
   if (progressTimer) window.clearInterval(progressTimer)
   progressTimer = null
+  activeBatch = null
 }
 
 const pollProgress = async (batchNo) => {
   try {
     const res = await getImportResult(batchNo, true)
-    if (res.data) importResult.value = res.data
+    if (res.data && activeBatch === batchNo) importResult.value = res.data
   } catch {
     // 文件仍在解析、批次尚未创建时保持安静，下一轮继续查询。
   }
@@ -136,6 +141,7 @@ const pollProgress = async (batchNo) => {
 
 const startPolling = (batchNo) => {
   stopPolling()
+  activeBatch = batchNo
   pollProgress(batchNo)
   progressTimer = window.setInterval(() => pollProgress(batchNo), 800)
 }
@@ -146,7 +152,16 @@ const downloadTemplate = () => {
 }
 
 // 文件变化
+const clearSelection = () => {
+  file.value = null
+  importResult.value = null
+}
 const handleChange = (uploadFile) => {
+  clearSelection()
+  if (uploadFile.raw.size > 5 * 1024 * 1024) {
+    uploadRef.value?.clearFiles()
+    return ElMessage.warning('文件不能超过 5MB')
+  }
   file.value = uploadFile.raw
 }
 
@@ -157,6 +172,7 @@ const handleExceed = () => {
 
 // 开始导入
 const handleImport = async () => {
+  if (loading.value) return
   if (!file.value) {
     ElMessage.warning('请先选择文件')
     return
@@ -169,10 +185,19 @@ const handleImport = async () => {
   try {
     const res = await importOrdersByFile(file.value, 1, 'admin', batchNo)
     importResult.value = res.data
-    ElMessage.success('导入完成')
+    const { successCount, failCount, skippedCount = 0 } = res.data
+    const summary = `成功 ${successCount} 条，重复跳过 ${skippedCount} 条，失败 ${failCount} 条`
+    if (failCount && !successCount) ElMessage.error(summary)
+    else if (failCount) ElMessage.warning(summary)
+    else if (!successCount) ElMessage.info(summary)
+    else ElMessage.success(summary)
+    file.value = null
+    uploadRef.value?.clearFiles()
+  } catch {
+    await pollProgress(batchNo)
+    ElMessage.warning(`请核对批次 ${batchNo} 的结果后再操作`)
   } finally {
     stopPolling()
-    await pollProgress(batchNo)
     loading.value = false
   }
 }

@@ -36,6 +36,25 @@ class MemberMessageWriterTest {
     @BeforeEach void setup() { writer = new MemberMessageWriter(memberDao, messageDao, templateDao, channelDao, deliveryDao, eventPublisher, new ExternalNotificationProperties()); }
 
     @Test
+    void disablingInAppForEventStopsAllNewExternalDeliveryTasks() {
+        DmsShopMember member = new DmsShopMember();
+        member.setId(7L);
+        member.setStatus(1);
+        DmsMessageTemplate template = new DmsMessageTemplate();
+        template.setEnabled(1);
+        DmsMessageChannelConfig channels = new DmsMessageChannelConfig();
+        channels.setInAppEnabled(0);
+        channels.setMiniProgramEnabled(1);
+        channels.setSmsEnabled(1);
+        when(memberDao.selectByUserId(70L)).thenReturn(member);
+        when(templateDao.selectByEventType(1L, "ORDER_PAID")).thenReturn(template);
+        when(channelDao.selectByEventType(1L, "ORDER_PAID")).thenReturn(channels);
+        writer.write(new MemberMessageEvent(1L,70L,"ORDER_PAID:9","ORDER_PAID",
+                "ORDER_LOGISTICS","ORDER",9L,null, LocalDateTime.now()));
+        verifyNoInteractions(messageDao, deliveryDao, eventPublisher);
+    }
+
+    @Test
     void stableEventKeyIsIdempotentSnapshotIsImmutableAndExternalChannelsStayDisabled() {
         DmsShopMember member = new DmsShopMember(); member.setId(7L); member.setStatus(1);
         DmsMessageTemplate template = new DmsMessageTemplate(); template.setEnabled(1);

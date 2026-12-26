@@ -3,15 +3,15 @@ export const SETTINGS_GROUPS = [
   { key: 'base', title: '商城基础', description: '商城资料、客服渠道、协议与售后规则、发货及退货地址。' },
   { key: 'appearance', title: '品牌与页面', description: '商城品牌、主题与页面展示。' },
   { key: 'team', title: '业务模式与奖金', description: '邀请、推广资格、商城业务模块、奖金规则与会员端业绩查看权限。' },
-  { key: 'finance', title: '余额与提现', description: '余额新交易、余额资格、提现渠道和打款规则；流水与审核留在奖金与财务。' },
-  { key: 'security', title: '账号与权限', description: '后台账号与岗位授权；操作日志留在风控与审计。' },
+  { key: 'finance', title: '余额与提现', description: '余额新交易、余额资格、提现渠道和打款规则；流水与审核留在财务与对账。' },
+  { key: 'security', title: '账号与权限', description: '后台账号与岗位授权；操作日志留在数据与审计。' },
   { key: 'integration', title: '第三方服务', description: 'ERP与物流对接；支付、短信、实名通道仍需配套服务端配置。' },
 ]
 
 export const SETTINGS_ENTRIES = [
   { group: 'base', title: '商城资料与客服', description: '名称、经营地址、营业执照与备案资料', path: '/tenant/profile', permission: 'config:shop', editor: true },
   { group: 'base', title: '协议与规则', description: '用户协议、隐私政策、商城与售后规则', path: '/tenant/legal', permission: 'config:shop', editor: true },
-  { group: 'appearance', title: '商城视觉与页面', description: '品牌标识、主题颜色、首页、分类及商品详情版型', path: '/tenant/list', permission: 'config:shop', editor: true },
+  { group: 'appearance', title: '商城视觉与页面', description: '商城装修、主题颜色、首页轮播、分类及商品详情版型', path: '/tenant/list', permission: 'config:shop', editor: true },
   { group: 'finance', title: '余额新交易', description: '余额下单、付款、转账与人工加款开关', path: '/tenant/business-modes', hash: '#balance-transactions', permission: 'config:bonus', editor: true },
   { group: 'finance', title: '余额与提现规则', description: '设置余额持有人资格、人工余额、银行卡和线下打款规则', path: '/withdraw/settings', permission: 'finance:manage', editor: true },
   { group: 'team', title: '商城业务模块', description: '邀请开关与普通商城模式、余额、多商户、推广资格、秒杀、复购及优惠券', path: '/tenant/business-modes', permission: 'config:bonus', editor: true },
